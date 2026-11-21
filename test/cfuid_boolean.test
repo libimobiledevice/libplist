@@ -1,0 +1,12 @@
+## -*- sh -*-
+
+set -e
+
+DATASRC=$top_srcdir/test/data
+DATAIN0=$DATASRC/cfuid_boolean.plist
+DATAOUT0=$top_builddir/test/data/cfuid_boolean.test.bin
+
+# a single-entry CF$UID dict with a non-integer value must stay a dict
+$top_builddir/tools/plistutil -i $DATAIN0 -o $DATAOUT0
+
+$top_builddir/test/plist_cmp $DATAIN0 $DATAOUT0

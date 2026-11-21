@@ -88,6 +88,7 @@ TESTS = \
 	refsize.test \
 	malformed_dict.test \
 	uid.test \
+	cfuid_boolean.test \
 	integer_set.test \
 	json1.test \
 	json2.test \
@@ -115,6 +116,7 @@ EXTRA_DIST = \
 	data/7.plist \
 	data/amp.plist \
 	data/cdata.plist \
+	data/cfuid_boolean.plist \
 	data/data_cdata.plist \
 	data/data_comment.plist \
 	data/dictref1byte.bplist \
