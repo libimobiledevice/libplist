@@ -87,6 +87,30 @@ static int plist_xml_debug = 0;
 #define PLIST_XML_WRITE_ERR(...)
 #endif
 
+static int parse_non_finite_real(const char *text, double *value)
+{
+    static const struct {
+        const char *text;
+        double value;
+    } values[] = {
+        { "nan", NAN },
+        { "inf", INFINITY },
+        { "+inf", INFINITY },
+        { "-inf", -INFINITY },
+        { "infinity", INFINITY },
+        { "+infinity", INFINITY },
+        { "-infinity", -INFINITY }
+    };
+
+    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
+        if (!strcmp(text, values[i].text)) {
+            *value = values[i].value;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void plist_xml_init(void)
 {
     /* init XML stuff */
@@ -1322,7 +1346,12 @@ static plist_err_t node_from_xml(parse_ctx ctx, plist_t *plist)
                         }
                         errno = 0;
                         char *endp = NULL;
-                        data->realval = strtod(str_content, &endp);
+                        int special_real = parse_non_finite_real(str_content, &data->realval);
+                        if (special_real) {
+                            endp = str_content + strlen(str_content);
+                        } else {
+                            data->realval = strtod(str_content, &endp);
+                        }
                         if (errno == ERANGE) {
                             PLIST_XML_ERR("Invalid range while parsing value for '%s' node\n", tag);
                             text_parts_free((text_part_t*)first_part.next);
@@ -1338,7 +1367,7 @@ static plist_err_t node_from_xml(parse_ctx ctx, plist_t *plist)
                             goto err_out;
 
                         }
-                        if (!isfinite(data->realval)) {
+                        if (!isfinite(data->realval) && !special_real) {
                             PLIST_XML_ERR("Invalid real value while parsing '%.20s'\n", str_content);
                             text_parts_free((text_part_t*)first_part.next);
                             ctx->err = PLIST_ERR_PARSE;
