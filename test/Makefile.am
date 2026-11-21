@@ -88,6 +88,7 @@ TESTS = \
 	refsize.test \
 	malformed_dict.test \
 	uid.test \
+	real_nonfinite.test \
 	cfuid_boolean.test \
 	integer_set.test \
 	json1.test \
@@ -143,6 +144,7 @@ EXTRA_DIST = \
 	data/offxml.plist \
 	data/order.bplist \
 	data/order.plist \
+	data/real_nonfinite.plist \
 	data/recursion.bplist \
 	data/signed.bplist \
 	data/signed.plist \

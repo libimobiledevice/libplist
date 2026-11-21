@@ -1,0 +1,12 @@
+## -*- sh -*-
+
+set -e
+
+DATASRC=$top_srcdir/test/data
+DATAIN0=$DATASRC/real_nonfinite.plist
+DATAOUT0=$top_builddir/test/data/real_nonfinite.test.xml
+
+# nan and +/-infinity as written by plistutil must be readable again
+$top_builddir/tools/plistutil -i $DATAIN0 -o $DATAOUT0 -f xml
+
+diff $DATAIN0 $DATAOUT0
