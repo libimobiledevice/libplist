@@ -1434,7 +1434,8 @@ static plist_err_t node_from_xml(parse_ctx ctx, plist_t *plist)
                     }
                     if (tp->begin) {
                         int requires_free = 0;
-                        char *str_content = text_parts_get_content(tp, 0, 0, NULL, &requires_free, &content_err);
+                        size_t size = 0;
+                        char *str_content = text_parts_get_content(tp, 0, 0, &size, &requires_free, &content_err);
                         if (!str_content) {
                             PLIST_XML_ERR("Could not get text content for '%s' node\n", tag);
                             text_parts_free((text_part_t*)first_part.next);
@@ -1443,7 +1444,6 @@ static plist_err_t node_from_xml(parse_ctx ctx, plist_t *plist)
                             }
                             goto err_out;
                         }
-                        size_t size = tp->length;
                         if (size > 0) {
                             data->buff = base64decode(str_content, &size);
                             if (!data->buff) {

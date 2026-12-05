@@ -78,6 +78,8 @@ TESTS = \
 	amp.test \
 	invalid_tag.test \
 	cdata.test \
+	data_cdata.test \
+	data_comment.test \
 	offsetsize.test \
 	refsize.test \
 	malformed_dict.test \
@@ -108,6 +110,8 @@ EXTRA_DIST = \
 	data/7.plist \
 	data/amp.plist \
 	data/cdata.plist \
+	data/data_cdata.plist \
+	data/data_comment.plist \
 	data/dictref1byte.bplist \
 	data/dictref2bytes.bplist \
 	data/dictref3bytes.bplist \

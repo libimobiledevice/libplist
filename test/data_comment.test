@@ -1,0 +1,15 @@
+## -*- sh -*-
+
+set -e
+
+DATASRC=$top_srcdir/test/data
+DATAIN0=$DATASRC/data_comment.plist
+DATAREF=$top_builddir/test/data/data_comment.test.xml
+DATAOUT0=$top_builddir/test/data/data_comment.test.bin
+
+# the data node must decode to the same bytes as the plain, unsplit variant
+printf '<plist version="1.0"><data>QUJDREVG</data></plist>' > $DATAREF
+
+$top_builddir/tools/plistutil -i $DATAIN0 -o $DATAOUT0
+
+$top_builddir/test/plist_cmp $DATAREF $DATAOUT0
