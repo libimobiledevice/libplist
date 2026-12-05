@@ -1019,6 +1019,11 @@ extern "C"
     /**
      * Export the #plist_t structure to OpenStep format.
      *
+     * @note OpenStep has no distinct numeric value syntax. #PLIST_INT and
+     *     #PLIST_REAL values are written as text and read back as
+     *     #PLIST_STRING. Use XML or binary format when numeric node types
+     *     must survive a round trip.
+     *
      * @param plist the root node to export
      * @param plist_openstep a pointer to a char* buffer. This function allocates the memory,
      *     caller is responsible for freeing it.
@@ -1042,6 +1047,11 @@ extern "C"
      * - #PLIST_DATE is serialized as an ISO 8601 date string
      * - #PLIST_NULL is serialized as string 'NULL'
      * - #PLIST_UID is serialized as an integer
+     *
+     * @note OpenStep has no distinct numeric value syntax. #PLIST_INT and
+     *     #PLIST_REAL values are written as text and read back as
+     *     #PLIST_STRING. Use XML or binary format when numeric node types
+     *     must survive a round trip.
      *
      * @param plist the root node to export
      * @param plist_openstep a pointer to a char* buffer. This function allocates the memory,
