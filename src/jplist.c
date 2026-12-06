@@ -682,6 +682,7 @@ static char* unescape_string(const char* str_val, size_t str_len, size_t *new_le
                     break;
                 case 'u': {
                     unsigned int val = 0;
+                    size_t esclen = 6;
                     if (str_len-(i+2) < 4) {
                         PLIST_JSON_ERR("%s: invalid escape sequence '%s' (too short)\n", __func__, strval+i);
                         free(strval);
@@ -692,8 +693,33 @@ static char* unescape_string(const char* str_val, size_t str_len, size_t *new_le
                         free(strval);
                         return NULL;
                     }
+                    if (val >= 0xD800 && val <= 0xDBFF) {
+                        /* high surrogate: must be followed by an escaped low surrogate */
+                        unsigned int low = 0;
+                        if (str_len-(i+2) < 10 || strval[i+6] != '\\' || strval[i+7] != 'u'
+                            || !(isxdigit(strval[i+8]) && isxdigit(strval[i+9]) && isxdigit(strval[i+10]) && isxdigit(strval[i+11]))
+                            || sscanf(strval+i+8, "%04x", &low) != 1
+                            || low < 0xDC00 || low > 0xDFFF) {
+                            PLIST_JSON_ERR("%s: invalid escape sequence '%.*s' (unpaired surrogate)\n", __func__, 6, strval+i);
+                            free(strval);
+                            return NULL;
+                        }
+                        val = 0x10000 + (((val - 0xD800) << 10) | (low - 0xDC00));
+                        esclen = 12;
+                    } else if (val >= 0xDC00 && val <= 0xDFFF) {
+                        PLIST_JSON_ERR("%s: invalid escape sequence '%.*s' (unpaired surrogate)\n", __func__, 6, strval+i);
+                        free(strval);
+                        return NULL;
+                    }
                     int bytelen = 0;
-                    if (val >= 0x800) {
+                    if (val >= 0x10000) {
+                        /* four bytes */
+                        strval[i]   = (char)(0xF0 + ((val >> 18) & 0x7));
+                        strval[i+1] = (char)(0x80 + ((val >> 12) & 0x3F));
+                        strval[i+2] = (char)(0x80 + ((val >> 6) & 0x3F));
+                        strval[i+3] = (char)(0x80 + (val & 0x3F));
+                        bytelen = 4;
+                    } else if (val >= 0x800) {
                         /* three bytes */
                         strval[i]   = (char)(0xE0 + ((val >> 12) & 0xF));
                         strval[i+1] = (char)(0x80 + ((val >> 6) & 0x3F));
@@ -709,8 +735,8 @@ static char* unescape_string(const char* str_val, size_t str_len, size_t *new_le
                         strval[i] = (char)(val & 0x7F);
                         bytelen = 1;
                     }
-                    memmove(strval+i+bytelen, strval+i+6, str_len - (i+5));
-                    str_len -= (6-bytelen);
+                    memmove(strval+i+bytelen, strval+i+esclen, str_len - (i+esclen-1));
+                    str_len -= (esclen-bytelen);
                 }   break;
                 default:
                     PLIST_JSON_ERR("%s: invalid escape sequence '%.*s'\n", __func__, 2, strval+i);
