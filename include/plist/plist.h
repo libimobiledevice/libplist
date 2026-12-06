@@ -404,7 +404,7 @@ extern "C"
      * Remove a node that is a child node of a #PLIST_ARRAY node.
      * node will be freed using #plist_free.
      *
-     * @param node The node to be removed from its #PLIST_ARRAY parent.
+     * @param item The node to be removed from its #PLIST_ARRAY parent.
      *
      * @return
      * - PLIST_ERR_SUCCESS on success.
