@@ -930,13 +930,44 @@ static plist_err_t node_from_openstep(parse_ctx ctx, plist_t *plist)
                             case 'U': {
                                 i++;
                                 // max 4 digits hex
-                                uint16_t wchr = 0;
+                                uint32_t wchr = 0;
                                 int maxd = 4;
                                 while ((i < slen) && isxdigit(p[i]) && maxd--) {
                                     wchr = (wchr << 4) + ((p[i] <= '9') ? (p[i] - '0') : ((p[i] <= 'F') ? (p[i] - 'A' + 10) : (p[i] - 'a' + 10)));
                                     i++;
                                 }
-                                if (wchr >= 0x800) {
+                                if (wchr >= 0xD800 && wchr <= 0xDBFF) {
+                                    // high surrogate: must be followed by an escaped low surrogate
+                                    uint32_t low = 0;
+                                    if (i+1 < slen && p[i] == '\\' && p[i+1] == 'U') {
+                                        i += 2;
+                                        maxd = 4;
+                                        while ((i < slen) && isxdigit(p[i]) && maxd--) {
+                                            low = (low << 4) + HEX_DIGIT(p[i]);
+                                            i++;
+                                        }
+                                    }
+                                    if (low < 0xDC00 || low > 0xDFFF) {
+                                        free(strbuf);
+                                        plist_free_data(data);
+                                        PLIST_OSTEP_ERR("Unpaired surrogate in unicode escape sequence at offset %ld\n", (long int)(p + i - ctx->start));
+                                        ctx->err = PLIST_ERR_PARSE;
+                                        goto err_out;
+                                    }
+                                    wchr = 0x10000 + (((wchr - 0xD800) << 10) | (low - 0xDC00));
+                                } else if (wchr >= 0xDC00 && wchr <= 0xDFFF) {
+                                    free(strbuf);
+                                    plist_free_data(data);
+                                    PLIST_OSTEP_ERR("Unpaired surrogate in unicode escape sequence at offset %ld\n", (long int)(p + i - ctx->start));
+                                    ctx->err = PLIST_ERR_PARSE;
+                                    goto err_out;
+                                }
+                                if (wchr >= 0x10000) {
+                                    strbuf[o++] = (char)(0xF0 + ((wchr >> 18) & 0x7));
+                                    strbuf[o++] = (char)(0x80 + ((wchr >> 12) & 0x3F));
+                                    strbuf[o++] = (char)(0x80 + ((wchr >> 6) & 0x3F));
+                                    strbuf[o++] = (char)(0x80 + (wchr & 0x3F));
+                                } else if (wchr >= 0x800) {
                                     strbuf[o++] = (char)(0xE0 + ((wchr >> 12) & 0xF));
                                     strbuf[o++] = (char)(0x80 + ((wchr >> 6) & 0x3F));
                                     strbuf[o++] = (char)(0x80 + (wchr & 0x3F));

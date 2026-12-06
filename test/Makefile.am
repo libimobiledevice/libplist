@@ -12,6 +12,7 @@ noinst_PROGRAMS = \
 	plist_test++ \
 	integer_set_test \
 	date_val_test \
+	unicode_escape_test \
 	plist_btest \
 	plist_jtest \
 	plist_otest \
@@ -34,6 +35,9 @@ integer_set_test_LDADD = $(top_builddir)/src/libplist-2.0.la
 
 date_val_test_SOURCES = date_val.c
 date_val_test_LDADD = $(top_builddir)/src/libplist-2.0.la
+
+unicode_escape_test_SOURCES = unicode_escape.c
+unicode_escape_test_LDADD = $(top_builddir)/src/libplist-2.0.la
 
 plist_btest_SOURCES = plist_btest.c
 plist_btest_LDADD = $(top_builddir)/src/libplist-2.0.la
@@ -93,6 +97,7 @@ TESTS = \
 	ostep-strings.test \
 	ostep-comments.test \
 	ostep-invalid-types.test \
+	unicode_escape.test \
 	xml_behavior.test \
 	bplist_behavior.test \
 	plistutil-streams.test
