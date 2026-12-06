@@ -15,8 +15,9 @@
  *    must be converted to PLIST_UID nodes during XML parsing,
  *    including when they appear nested inside other containers.
  *
- * These tests ensure proper root handling and UID node conversion
- * when parsing XML property lists.
+ * 3) A <data> element whose character data is split into several text
+ *    parts by a CDATA section or a comment must decode all of it, not
+ *    just the first part.
  */
 
 #include <stdio.h>
@@ -154,6 +155,58 @@ static int test_scalar_with_comment_is_ok(void)
     return 1;
 }
 
+static int check_data_is_abcdef(const char *what, const char *xml)
+{
+    plist_t root = NULL;
+    plist_err_t err = plist_from_xml(xml, (uint32_t)strlen(xml), &root);
+    if (err != PLIST_ERR_SUCCESS || !root) {
+        fprintf(stderr, "%s: plist_from_xml failed (err=%d)\n", what, err);
+        plist_free(root);
+        return 0;
+    }
+    if (plist_get_node_type(root) != PLIST_DATA) {
+        fprintf(stderr, "%s: expected PLIST_DATA, got %d\n", what,
+                plist_get_node_type(root));
+        plist_free(root);
+        return 0;
+    }
+
+    char *val = NULL;
+    uint64_t len = 0;
+    plist_get_data_val(root, &val, &len);
+    plist_free(root);
+    if (!val) {
+        fprintf(stderr, "%s: no data returned\n", what);
+        return 0;
+    }
+    if (len != 6 || memcmp(val, "ABCDEF", 6) != 0) {
+        fprintf(stderr, "%s: expected 6 bytes 'ABCDEF', got %" PRIu64 " bytes '%.*s'\n",
+                what, len, (int)len, val);
+        plist_mem_free(val);
+        return 0;
+    }
+    plist_mem_free(val);
+    return 1;
+}
+
+static int test_data_with_cdata_is_complete(void)
+{
+    return check_data_is_abcdef("data + cdata",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        "<plist version=\"1.0\">"
+        "<data>QUJD<![CDATA[REVG]]></data>"
+        "</plist>");
+}
+
+static int test_data_with_comment_is_complete(void)
+{
+    return check_data_is_abcdef("data + comment",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        "<plist version=\"1.0\">"
+        "<data><!-- skip me -->QUJDREVG</data>"
+        "</plist>");
+}
+
 int main(void)
 {
     int ok = 1;
@@ -162,6 +215,8 @@ int main(void)
     ok &= test_extra_root_value_is_rejected();
     ok &= test_scalar_then_extra_node_is_rejected();
     ok &= test_scalar_with_comment_is_ok();
+    ok &= test_data_with_cdata_is_complete();
+    ok &= test_data_with_comment_is_complete();
 
     return ok ? 0 : 1;
 }
