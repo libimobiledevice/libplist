@@ -93,20 +93,24 @@ static int plist_xml_debug = 0;
 #define PLIST_XML_WRITE_ERR(...)
 #endif
 
-static int is_non_finite_real_text(const char *text)
+static int parse_non_finite_real(const char *text, double *value)
 {
-    static const char *values[] = {
-        "nan", "+nan", "-nan",
-        "inf", "+inf", "-inf",
-        "infinity", "+infinity", "-infinity"
+    static const struct {
+        const char *text;
+        double value;
+    } values[] = {
+        { "nan", NAN },
+        { "inf", INFINITY },
+        { "+inf", INFINITY },
+        { "-inf", -INFINITY },
+        { "infinity", INFINITY },
+        { "+infinity", INFINITY },
+        { "-infinity", -INFINITY }
     };
-    size_t index;
 
-    if (!text) {
-        return 0;
-    }
-    for (index = 0; index < sizeof(values) / sizeof(values[0]); index++) {
-        if (!strcasecmp(text, values[index])) {
+    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
+        if (!strcasecmp(text, values[i].text)) {
+            *value = values[i].value;
             return 1;
         }
     }
@@ -1348,14 +1352,8 @@ static plist_err_t node_from_xml(parse_ctx ctx, plist_t *plist)
                         }
                         errno = 0;
                         char *endp = NULL;
-                        int special_real = is_non_finite_real_text(str_content);
+                        int special_real = parse_non_finite_real(str_content, &data->realval);
                         if (special_real) {
-                            const char *digits = str_content + ((*str_content == '+' || *str_content == '-') ? 1 : 0);
-                            if (!strcasecmp(digits, "nan")) {
-                                data->realval = NAN;
-                            } else {
-                                data->realval = (*str_content == '-') ? -INFINITY : INFINITY;
-                            }
                             endp = str_content + strlen(str_content);
                         } else {
                             data->realval = strtod(str_content, &endp);
