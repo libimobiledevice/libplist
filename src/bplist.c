@@ -1068,7 +1068,9 @@ plist_err_t plist_from_bin(const char *plist_bin, uint32_t length, plist_t * pli
     bplist.offset_table = offset_table;
     bplist.level = 0;
     bplist.nodes_parsed = 0;
-    bplist.max_nodes = num_objects * 16 + 65536;
+    /* A reference takes up at least one byte of input, so a file that shares
+       objects without expanding containers never exceeds the input size. */
+    bplist.max_nodes = num_objects * 16 + 65536 + length;
     bplist.used_indexes = ptr_array_new(16);
     bplist.err = PLIST_ERR_SUCCESS;
 

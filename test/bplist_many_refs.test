@@ -1,0 +1,16 @@
+## -*- sh -*-
+
+set -e
+
+DATAIN0=$top_builddir/test/data/bplist_many_refs.test.json
+DATAOUT0=$top_builddir/test/data/bplist_many_refs.test.bin
+DATAOUT1=$top_builddir/test/data/bplist_many_refs.test.xml
+
+# the writer stores identical integers only once, so this array has just two
+# objects but 65568 references to the same integer
+awk 'BEGIN { printf "["; for (i = 0; i < 65568; i++) printf "%s1", (i ? "," : ""); print "]" }' > $DATAIN0
+
+$top_builddir/tools/plistutil -i $DATAIN0 -o $DATAOUT0 -f bin
+$top_builddir/tools/plistutil -i $DATAOUT0 -o $DATAOUT1 -f xml
+
+test `grep -c "<integer>1</integer>" $DATAOUT1` -eq 65568

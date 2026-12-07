@@ -104,6 +104,7 @@ TESTS = \
 	unicode_escape.test \
 	xml_behavior.test \
 	bplist_behavior.test \
+	bplist_many_refs.test \
 	plistutil-streams.test
 
 EXTRA_DIST = \

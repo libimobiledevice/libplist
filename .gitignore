@@ -68,6 +68,7 @@ test-driver
 
 # Generated test output files
 test/data/*.test.bin
+test/data/*.test.json
 test/data/*.test.signed.bin
 test/data/*.test.unsigned.bin
 test/data/*.test.unsigned.xml
