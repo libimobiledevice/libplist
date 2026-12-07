@@ -4,9 +4,22 @@ set -e
 
 DATASRC=$top_srcdir/test/data
 DATAIN0=$DATASRC/real_nonfinite.plist
+DATAREF=$top_builddir/test/data/real_nonfinite.test.ref.test.xml
 DATAOUT0=$top_builddir/test/data/real_nonfinite.test.xml
 
-# nan and +/-infinity as written by plistutil must be readable again
+# non-finite reals are matched case-insensitively and written back in canonical form
+cat > $DATAREF <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+	<real>nan</real>
+	<real>+infinity</real>
+	<real>-infinity</real>
+</array>
+</plist>
+EOF
+
 $top_builddir/tools/plistutil -i $DATAIN0 -o $DATAOUT0 -f xml
 
-diff $DATAIN0 $DATAOUT0
+diff $DATAREF $DATAOUT0

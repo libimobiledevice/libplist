@@ -41,6 +41,12 @@
 #include <limits.h>
 #include <errno.h>
 
+#ifdef _WIN32
+#define strcasecmp _stricmp
+#else
+#include <strings.h>
+#endif
+
 #include <node.h>
 
 #include "plist.h"
@@ -100,7 +106,7 @@ static int is_non_finite_real_text(const char *text)
         return 0;
     }
     for (index = 0; index < sizeof(values) / sizeof(values[0]); index++) {
-        if (!strcmp(text, values[index])) {
+        if (!strcasecmp(text, values[index])) {
             return 1;
         }
     }
@@ -1344,10 +1350,11 @@ static plist_err_t node_from_xml(parse_ctx ctx, plist_t *plist)
                         char *endp = NULL;
                         int special_real = is_non_finite_real_text(str_content);
                         if (special_real) {
-                            if (strstr(str_content, "nan")) {
+                            const char *digits = str_content + ((*str_content == '+' || *str_content == '-') ? 1 : 0);
+                            if (!strcasecmp(digits, "nan")) {
                                 data->realval = NAN;
                             } else {
-                                data->realval = strchr(str_content, '-') ? -INFINITY : INFINITY;
+                                data->realval = (*str_content == '-') ? -INFINITY : INFINITY;
                             }
                             endp = str_content + strlen(str_content);
                         } else {

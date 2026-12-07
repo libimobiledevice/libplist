@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <array>
-	<real>nan</real>
-	<real>+infinity</real>
-	<real>-infinity</real>
+	<real>NaN</real>
+	<real>+Infinity</real>
+	<real>-INFINITY</real>
 </array>
 </plist>
