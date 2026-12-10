@@ -384,6 +384,10 @@ static plist_err_t _node_estimate_size(node_t node, uint64_t *size, uint32_t dep
             }
             break;
         case PLIST_REAL:
+            if (!isfinite(data->realval)) {
+                PLIST_JSON_WRITE_ERR("Non-finite real values are not valid for JSON format\n");
+                return PLIST_ERR_FORMAT;
+            }
             *size += dtostr(NULL, 0, data->realval);
             break;
         case PLIST_BOOLEAN:
