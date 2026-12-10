@@ -30,4 +30,13 @@ if [ $? -ne 2 ]; then
   exit 3
 fi
 
+for value in nan inf -inf; do
+  echo "Converting a non-finite real (failure expected)"
+  printf '<plist version="1.0"><array><real>%s</real></array></plist>\n' "$value" |
+    "$top_builddir/tools/plistutil" -f json -o /dev/null
+  if [ $? -ne 2 ]; then
+    exit 4
+  fi
+done
+
 exit 0
