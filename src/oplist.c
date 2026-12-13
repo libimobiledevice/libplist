@@ -188,7 +188,11 @@ static plist_err_t node_to_openstep(node_t node, bytearray_t **outbuf, uint32_t 
             unsigned char ch = (unsigned char)node_data->strval[j];
             if (ch < 0x20) {
                 str_buf_append(*outbuf, node_data->strval + start, cur - start);
-                str_buf_append(*outbuf, charmap[ch], (charmap[ch][1] == 'u') ? 6 : 2);
+                str_buf_append(*outbuf, charmap[ch], (charmap[ch][1] == 'U') ? 6 : 2);
+                start = cur+1;
+            } else if (ch == '\\') {
+                str_buf_append(*outbuf, node_data->strval + start, cur - start);
+                str_buf_append(*outbuf, "\\\\", 2);
                 start = cur+1;
             } else if (ch == '"') {
                 str_buf_append(*outbuf, node_data->strval + start, cur - start);
@@ -876,8 +880,10 @@ static plist_err_t node_from_openstep(parse_ctx ctx, plist_t *plist)
                 if (*ctx->pos == '\\') {
                     num_escapes++;
                 }
-                if ((*ctx->pos == c) && (*(ctx->pos-1) != '\\')) {
-                    break;
+                if (*ctx->pos == c) {
+                    size_t bs = 0;
+                    while (ctx->pos - bs > p && *(ctx->pos-bs-1) == '\\') bs++;
+                    if ((bs % 2) == 0) break;
                 }
                 ctx->pos++;
             }
@@ -985,6 +991,7 @@ static plist_err_t node_from_openstep(parse_ctx ctx, plist_t *plist)
                             case 'r': strbuf[o++] = '\r'; i++; break;
                             case 't': strbuf[o++] = '\t'; i++; break;
                             case 'v': strbuf[o++] = '\v'; i++; break;
+                            case '\\': strbuf[o++] = '\\'; i++; break;
                             case '"': strbuf[o++] = '"';  i++; break;
                             case '\'': strbuf[o++] = '\''; i++; break;
                             default:
