@@ -623,23 +623,13 @@ static void parse_skip_ws(parse_ctx ctx)
     }
 }
 
-static void find_char(parse_ctx ctx, char c, int skip_quotes)
+static void find_char(parse_ctx ctx, char c)
 {
-    while (ctx->pos < ctx->end && (*(ctx->pos) != c)) {
-        if (skip_quotes && (c != '"') && (*(ctx->pos) == '"')) {
-            ctx->pos++;
-            find_char(ctx, '"', 0);
-            if (ctx->pos >= ctx->end) {
-                PLIST_XML_ERR("EOF while looking for matching double quote\n");
-                return;
-            }
-            if (*(ctx->pos) != '"') {
-                PLIST_XML_ERR("Unmatched double quote\n");
-                return;
-            }
-        }
-        ctx->pos++;
+    if (ctx->pos >= ctx->end) {
+        return;
     }
+    const char *found = memchr(ctx->pos, c, (size_t)(ctx->end - ctx->pos));
+    ctx->pos = found ? found : ctx->end;
 }
 
 static void find_str(parse_ctx ctx, const char *str, size_t len, int skip_quotes)
@@ -650,7 +640,7 @@ static void find_str(parse_ctx ctx, const char *str, size_t len, int skip_quotes
         }
         if (skip_quotes && (*(ctx->pos) == '"')) {
             ctx->pos++;
-            find_char(ctx, '"', 0);
+            find_char(ctx, '"');
             if (ctx->pos >= ctx->end) {
                 PLIST_XML_ERR("EOF while looking for matching double quote\n");
                 return;
@@ -670,7 +660,7 @@ static void find_next(parse_ctx ctx, const char *nextchars, int numchars, int sk
     while (ctx->pos < ctx->end) {
         if (skip_quotes && (*(ctx->pos) == '"')) {
             ctx->pos++;
-            find_char(ctx, '"', 0);
+            find_char(ctx, '"');
             if (ctx->pos >= ctx->end) {
                 PLIST_XML_ERR("EOF while looking for matching double quote\n");
                 return;
@@ -735,7 +725,7 @@ static text_part_t* get_text_parts(parse_ctx ctx, const char* tag, size_t tag_le
     }
     do {
         p = ctx->pos;
-        find_char(ctx, '<', 0);
+        find_char(ctx, '<');
         if (ctx->pos >= ctx->end || *ctx->pos != '<') {
             PLIST_XML_ERR("EOF while looking for closing tag\n");
             ctx->err = PLIST_ERR_PARSE;
