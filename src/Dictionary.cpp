@@ -180,7 +180,7 @@ void Dictionary::Remove(Node* node)
         std::string skey = key;
         free(key);
         _map.erase(skey);
-        free(node);
+        delete node;
     }
 }
 
