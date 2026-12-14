@@ -154,6 +154,43 @@ static int test_scalar_with_comment_is_ok(void)
     return 1;
 }
 
+static int test_large_base64_with_wrapping_and_padding(void)
+{
+    enum { QUARTETS = 1100, GROUPS_PER_LINE = 17 };
+    const char prefix[] = "<plist><data>";
+    const char tail[] = "AA\tE\nC?AwQ=</data></plist>";
+    char xml[sizeof(prefix) - 1 + QUARTETS * 4 + QUARTETS / GROUPS_PER_LINE + sizeof(tail)];
+    char *end = xml;
+    memcpy(end, prefix, sizeof(prefix) - 1);
+    end += sizeof(prefix) - 1;
+    for (unsigned i = 0; i < QUARTETS; i++) {
+        memcpy(end, "AAEC", 4);
+        end += 4;
+        if ((i + 1) % GROUPS_PER_LINE == 0) {
+            *end++ = '\n';
+        }
+    }
+    memcpy(end, tail, sizeof(tail));
+
+    plist_t root = NULL;
+    plist_err_t err = plist_from_xml(xml, (uint32_t)(sizeof(xml) - 1), &root);
+    uint64_t length = 0;
+    const char *data = root ? plist_get_data_ptr(root, &length) : NULL;
+    int ok = err == PLIST_ERR_SUCCESS && data && length == QUARTETS * 3 + 5;
+    for (unsigned i = 0; ok && i < QUARTETS; i++) {
+        ok = memcmp(data + i * 3, "\x00\x01\x02", 3) == 0;
+    }
+    if (ok) {
+        ok = memcmp(data + QUARTETS * 3, "\x00\x01\x02\x03\x04", 5) == 0;
+    }
+    if (!ok) {
+        fprintf(stderr, "large wrapped base64: unexpected data (err=%d, length=%" PRIu64 ")\n",
+                err, length);
+    }
+    plist_free(root);
+    return ok;
+}
+
 int main(void)
 {
     int ok = 1;
@@ -162,6 +199,7 @@ int main(void)
     ok &= test_extra_root_value_is_rejected();
     ok &= test_scalar_then_extra_node_is_rejected();
     ok &= test_scalar_with_comment_is_ok();
+    ok &= test_large_base64_with_wrapping_and_padding();
 
     return ok ? 0 : 1;
 }

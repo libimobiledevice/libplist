@@ -79,16 +79,38 @@ unsigned char *base64decode(const char *buf, size_t *size)
 	unsigned char *outbuf = (unsigned char*)malloc((len/4)*3+3);
 	if (!outbuf) return NULL;
 	const char *ptr = buf;
+	const char *end = buf + len;
 	size_t p = 0;
 	int wv, w1, w2, w3, w4;
 	int tmpval[4];
 	int tmpcnt = 0;
 
+	if (len >= 4096) {
+		/* Read complete quartets before handing any remainder to the scalar loop. */
+		while (ptr <= end - 4) {
+			w1 = base64_table[(unsigned char)ptr[0]];
+			w2 = base64_table[(unsigned char)ptr[1]];
+			w3 = base64_table[(unsigned char)ptr[2]];
+			w4 = base64_table[(unsigned char)ptr[3]];
+			if ((w1 | w2 | w3 | w4) < 0) {
+				if (*ptr == ' ' || *ptr == '\t' || *ptr == '\n' || *ptr == '\r') {
+					ptr++;
+					continue;
+				}
+				break;
+			}
+			outbuf[p++] = (unsigned char)((w1 << 2) | (w2 >> 4));
+			outbuf[p++] = (unsigned char)((w2 << 4) | (w3 >> 2));
+			outbuf[p++] = (unsigned char)((w3 << 6) | w4);
+			ptr += 4;
+		}
+	}
+
 	do {
-		while (ptr < buf+len && (*ptr == ' ' || *ptr == '\t' || *ptr == '\n' || *ptr == '\r')) {
+		while (ptr < end && (*ptr == ' ' || *ptr == '\t' || *ptr == '\n' || *ptr == '\r')) {
 			ptr++;
 		}
-		if (*ptr == '\0' || ptr >= buf+len) {
+		if (ptr == end || *ptr == '\0') {
 			break;
 		}
 		if ((wv = base64_table[(int)(unsigned char)*ptr++]) == -1) {
