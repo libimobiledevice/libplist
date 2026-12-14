@@ -143,7 +143,17 @@ static plist_err_t node_to_json(node_t node, bytearray_t **outbuf, uint32_t dept
         if (!val) {
             return PLIST_ERR_NO_MEM;
         }
-        val_len = dtostr(val, 64, node_data->realval);
+        if (!isfinite(node_data->realval)) {
+            if (!coerce) {
+                free(val);
+                PLIST_JSON_WRITE_ERR("Non-finite real values are not valid for JSON format\n");
+                return PLIST_ERR_FORMAT;
+            }
+            const char *nf = isnan(node_data->realval) ? "NaN" : (node_data->realval < 0 ? "-Infinity" : "Infinity");
+            val_len = snprintf(val, 64, "\"%s\"", nf);
+        } else {
+            val_len = dtostr(val, 64, node_data->realval);
+        }
         str_buf_append(*outbuf, val, val_len);
         free(val);
         break;
@@ -385,10 +395,15 @@ static plist_err_t _node_estimate_size(node_t node, uint64_t *size, uint32_t dep
             break;
         case PLIST_REAL:
             if (!isfinite(data->realval)) {
-                PLIST_JSON_WRITE_ERR("Non-finite real values are not valid for JSON format\n");
-                return PLIST_ERR_FORMAT;
+                if (!coerce) {
+                    PLIST_JSON_WRITE_ERR("Non-finite real values are not valid for JSON format\n");
+                    return PLIST_ERR_FORMAT;
+                }
+                // quoted "NaN", "Infinity" or "-Infinity"
+                *size += isnan(data->realval) ? 5 : (data->realval < 0 ? 11 : 10);
+            } else {
+                *size += dtostr(NULL, 0, data->realval);
             }
-            *size += dtostr(NULL, 0, data->realval);
             break;
         case PLIST_BOOLEAN:
             *size += ((data->boolval) ? 4 : 5);

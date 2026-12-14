@@ -37,6 +37,13 @@ for value in nan inf -inf; do
   if [ $? -ne 2 ]; then
     exit 4
   fi
+
+  echo "Converting a non-finite real with coercion (success expected)"
+  printf '<plist version="1.0"><array><real>%s</real></array></plist>\n' "$value" |
+    "$top_builddir/tools/plistutil" -f json -C -o /dev/null
+  if [ $? -ne 0 ]; then
+    exit 5
+  fi
 done
 
 exit 0
