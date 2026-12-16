@@ -50,6 +50,7 @@ test/.deps
 test/plist_cmp
 test/plist_test
 test/plist_test++
+test/clone_test++
 test/plist_btest
 test/plist_jtest
 test/plist_otest
