@@ -200,9 +200,12 @@ void* memmem(const void* haystack, size_t haystack_len, const void* needle, size
               && !memcmp (haystack_, needle_, needle_len)) {
             return haystack_;
         }
-        /* roll the hash */
-        hay_hash -= *haystack_;
-        hay_hash += *(haystack_+needle_len);
+        /* roll the hash to the next window; at the last window there is no
+           next one and haystack_+needle_len is one past the end */
+        if (haystack_+1 < last) {
+            hay_hash -= *haystack_;
+            hay_hash += *(haystack_+needle_len);
+        }
     }
     return NULL;
 }
