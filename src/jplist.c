@@ -536,50 +536,38 @@ typedef struct {
     plist_err_t err;
 } jsmntok_info_t;
 
-static int64_t parse_decimal(const char* str, const char* str_end, char** endp)
+static uint64_t parse_decimal(const char* str, const char* str_end, char** endp, int* is_neg, int* overflow)
 {
-    const uint64_t po10i_limit = INT64_MAX / 10;
-    uint64_t MAX = INT64_MAX;
+    uint64_t MAX = UINT64_MAX;
     uint64_t x = 0;
-    int is_neg = 0;
+    *is_neg = 0;
+    *overflow = 0;
     *endp = (char*)str;
 
     if (str[0] == '-') {
-        is_neg = 1;
+        *is_neg = 1;
         (*endp)++;
     } else if (str[0] == '+') {
         (*endp)++;
     }
-    if (is_neg) {
-        MAX++;
+    if (*is_neg) {
+        MAX = (uint64_t)INT64_MAX + 1;
     }
     while (*endp < str_end && isdigit(**endp)) {
-        if (x > po10i_limit) {
-            x = MAX;
-            break;
-        }
-        x = x * 10;
         unsigned int add = (**endp - '0');
-        if (x + add > MAX) {
+        if (x > MAX / 10 || (x == MAX / 10 && add > MAX % 10)) {
+            *overflow = 1;
             x = MAX;
             break;
         }
-        x += add;
+        x = x * 10 + add;
         (*endp)++;
     }
 
     // swallow the rest of the digits in case we dropped out early
     while (*endp < str_end && isdigit(**endp)) (*endp)++;
 
-    int64_t result = x;
-    if (is_neg) {
-        if (x == MAX) {
-            result = INT64_MIN;
-        } else {
-            result = -(int64_t)x;
-        }
-    }
-    return result;
+    return x;
 }
 
 static plist_t parse_primitive(const char* js, jsmntok_info_t* ti, int* index)
@@ -609,52 +597,72 @@ static plist_t parse_primitive(const char* js, jsmntok_info_t* ti, int* index)
         }
     } else if (isdigit(str_val[0]) || (str_val[0] == '-' && str_val+1 < str_end && isdigit(str_val[1]))) {
         char* endp = (char*)str_val;
-        int is_neg = (str_val[0] == '-');
-        int64_t intpart = parse_decimal(str_val, str_end, &endp);
+        int is_neg = 0;
+        int overflow = 0;
+        uint64_t intpart = parse_decimal(str_val, str_end, &endp, &is_neg, &overflow);
         if (endp >= str_end) {
             /* integer */
-            if (is_neg || intpart <= INT64_MAX) {
-                val = plist_new_int(intpart);
+            if (overflow) {
+                PLIST_JSON_ERR("%s: integer value out of range at offset %d\n", __func__, (int)(str_val - js));
+            } else if (is_neg) {
+                val = plist_new_int((intpart == (uint64_t)INT64_MAX + 1) ? INT64_MIN : -(int64_t)intpart);
+            } else if (intpart <= INT64_MAX) {
+                val = plist_new_int((int64_t)intpart);
             } else {
-                val = plist_new_uint((uint64_t)intpart);
+                val = plist_new_uint(intpart);
             }
         } else if ((*endp == '.' && endp+1 < str_end && isdigit(*(endp+1))) || ((*endp == 'e' || *endp == 'E') && endp+1 < str_end && (isdigit(*(endp+1)) || (((*(endp+1) == '-') || (*(endp+1) == '+')) && endp+2 < str_end && isdigit(*(endp+2)))))) {
             /* floating point */
-            double dval = (double)intpart;
-            char* fendp = endp;
-            int err = 0;
-            do {
-                if (*endp == '.') {
-                    fendp++;
-                    double frac = 0;
-                    double p = 0.1;
-                    while (fendp < str_end && isdigit(*fendp)) {
-                        frac = frac + (*fendp - '0') * p;
-                        p *= 0.1;
-                        fendp++;
-                    }
-                    if (is_neg) {
-                        dval -= frac;
-                    } else {
-                        dval += frac;
-                    }
-                }
-                if (fendp >= str_end) {
-                    break;
-                }
-                if (fendp+1 < str_end && (*fendp == 'e' || *fendp == 'E') && (isdigit(*(fendp+1)) || (((*(fendp+1) == '-') || (*(fendp+1) == '+')) && fendp+2 < str_end && isdigit(*(fendp+2))))) {
-                    int64_t exp = parse_decimal(fendp+1, str_end, &fendp);
-                    dval = dval * pow(10, (double)exp);
-                } else {
-                    PLIST_JSON_ERR("%s: invalid character at offset %d when parsing floating point value\n", __func__, (int)(fendp - js));
-                    err++;
-                }
-            } while (0);
-            if (!err) {
-                if (isinf(dval) || isnan(dval)) {
-                   PLIST_JSON_ERR("%s: unrepresentable floating point value at offset %d when parsing numerical value\n", __func__, (int)(str_val - js));
-                } else {
+            if (overflow) {
+                /* integer part exceeds uint64: let strtod handle the full token */
+                char* fend = NULL;
+                double dval = strtod(str_val, &fend);
+                if (fend == str_end && !isinf(dval) && !isnan(dval)) {
                     val = plist_new_real(dval);
+                } else {
+                    PLIST_JSON_ERR("%s: unrepresentable floating point value at offset %d when parsing numerical value\n", __func__, (int)(str_val - js));
+                }
+            } else {
+                double dval = is_neg ? -(double)intpart : (double)intpart;
+                char* fendp = endp;
+                int err = 0;
+                do {
+                    if (*endp == '.') {
+                        fendp++;
+                        double frac = 0;
+                        double p = 0.1;
+                        while (fendp < str_end && isdigit(*fendp)) {
+                            frac = frac + (*fendp - '0') * p;
+                            p *= 0.1;
+                            fendp++;
+                        }
+                        if (is_neg) {
+                            dval -= frac;
+                        } else {
+                            dval += frac;
+                        }
+                    }
+                    if (fendp >= str_end) {
+                        break;
+                    }
+                    if (fendp+1 < str_end && (*fendp == 'e' || *fendp == 'E') && (isdigit(*(fendp+1)) || (((*(fendp+1) == '-') || (*(fendp+1) == '+')) && fendp+2 < str_end && isdigit(*(fendp+2))))) {
+                        int exp_neg = 0;
+                        int exp_overflow = 0;
+                        uint64_t exp_mag = parse_decimal(fendp+1, str_end, &fendp, &exp_neg, &exp_overflow);
+                        double exp = exp_overflow ? 100000.0 : (double)exp_mag;
+                        if (exp_neg) exp = -exp;
+                        dval = dval * pow(10, exp);
+                    } else {
+                        PLIST_JSON_ERR("%s: invalid character at offset %d when parsing floating point value\n", __func__, (int)(fendp - js));
+                        err++;
+                    }
+                } while (0);
+                if (!err) {
+                    if (isinf(dval) || isnan(dval)) {
+                       PLIST_JSON_ERR("%s: unrepresentable floating point value at offset %d when parsing numerical value\n", __func__, (int)(str_val - js));
+                    } else {
+                        val = plist_new_real(dval);
+                    }
                 }
             }
         } else {
