@@ -53,12 +53,6 @@ Dictionary::Dictionary(plist_t node, Node* parent) : Structure(parent)
 
 Dictionary::Dictionary(const PList::Dictionary& d) : Structure()
 {
-    for (Dictionary::iterator it = _map.begin(); it != _map.end(); it++)
-    {
-        plist_free(it->second->GetPlist());
-        delete it->second;
-    }
-    _map.clear();
     _node = plist_copy(d.GetPlist());
     dictionary_fill(this, _map, _node);
 }
@@ -67,13 +61,16 @@ Dictionary& Dictionary::operator=(const PList::Dictionary& d)
 {
     if (this == &d) return *this;
 
+    plist_t copy = plist_copy(d.GetPlist());
+    if (!copy || !ReplacePlist(copy)) {
+        plist_free(copy);
+        return *this;
+    }
     for (Dictionary::iterator it = _map.begin(); it != _map.end(); it++)
     {
-        plist_free(it->second->GetPlist());
         delete it->second;
     }
     _map.clear();
-    _node = plist_copy(d.GetPlist());
     dictionary_fill(this, _map, _node);
     return *this;
 }

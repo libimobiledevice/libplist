@@ -51,6 +51,7 @@ protected:
     Structure(Node* parent = NULL);
     Structure(plist_type type, Node* parent = NULL);
     void UpdateNodeParent(Node* node);
+    bool ReplacePlist(plist_t newnode);
 
 private:
     Structure(Structure& s);

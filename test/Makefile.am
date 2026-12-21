@@ -11,6 +11,7 @@ noinst_PROGRAMS = \
 	plist_test \
 	plist_test++ \
 	clone_test++ \
+	assign_test++ \
 	integer_set_test \
 	date_val_test \
 	unicode_escape_test \
@@ -30,6 +31,9 @@ plist_test___LDADD = $(top_builddir)/src/libplist++-2.0.la
 
 clone_test___SOURCES = clone_test++.cpp
 clone_test___LDADD = $(top_builddir)/src/libplist++-2.0.la
+
+assign_test___SOURCES = assign_test++.cpp
+assign_test___LDADD = $(top_builddir)/src/libplist++-2.0.la
 
 plist_test_SOURCES = plist_test.c
 plist_test_LDADD = $(top_builddir)/src/libplist-2.0.la
@@ -73,6 +77,7 @@ TESTS = \
 	huge++.test \
 	bigarray++.test \
 	clone++.test \
+	assign++.test \
 	dates.test \
 	timezone1.test \
 	timezone2.test \

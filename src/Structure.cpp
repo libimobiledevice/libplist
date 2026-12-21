@@ -19,6 +19,7 @@
  */
 
 #include <cstdlib>
+#include <climits>
 #include "plist.h"
 #include <plist/Structure.h>
 
@@ -84,6 +85,38 @@ void Structure::UpdateNodeParent(Node* node)
         }
     }
     node->_parent = this;
+}
+
+/* Replaces _node with the unattached tree newnode, keeping this node's
+ * position in its parent container (if any). On failure newnode is left
+ * untouched and still owned by the caller. */
+bool Structure::ReplacePlist(plist_t newnode)
+{
+    if (_parent == NULL) {
+        plist_free(_node);
+        _node = newnode;
+        return true;
+    }
+    plist_t pnode = _parent->GetPlist();
+    plist_err_t err = PLIST_ERR_INVALID_ARG;
+    if (plist_get_node_type(pnode) == PLIST_ARRAY) {
+        uint32_t idx = plist_array_get_item_index(_node);
+        if (idx != UINT_MAX) {
+            err = plist_array_set_item(pnode, newnode, idx);
+        }
+    } else if (plist_get_node_type(pnode) == PLIST_DICT) {
+        char* key = NULL;
+        plist_dict_get_item_key(_node, &key);
+        if (key) {
+            err = plist_dict_set_item(pnode, key, newnode);
+            free(key);
+        }
+    }
+    if (err != PLIST_ERR_SUCCESS) {
+        return false;
+    }
+    _node = newnode;
+    return true;
 }
 
 static Structure* ImportStruct(plist_t root)

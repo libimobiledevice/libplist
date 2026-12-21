@@ -55,7 +55,6 @@ Array::Array(plist_t node, Node* parent) : Structure(parent)
 
 Array::Array(const PList::Array& a) : Structure()
 {
-    _array.clear();
     _node = plist_copy(a.GetPlist());
     array_fill(this, _array, _node);
 }
@@ -64,12 +63,15 @@ Array& Array::operator=(const PList::Array& a)
 {
     if (this == &a) return *this;
 
-    plist_free(_node);
+    plist_t copy = plist_copy(a.GetPlist());
+    if (!copy || !ReplacePlist(copy)) {
+        plist_free(copy);
+        return *this;
+    }
     for (size_t it = 0; it < _array.size(); it++) {
         delete _array.at(it);
     }
     _array.clear();
-    _node = plist_copy(a.GetPlist());
     array_fill(this, _array, _node);
     return *this;
 }
