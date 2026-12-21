@@ -13,6 +13,10 @@ noinst_PROGRAMS = \
 	plist_test++ \
 	clone_test++ \
 	assign_test++ \
+	insert_test++ \
+	lookup_test++ \
+	remove_test++ \
+	remove_node_test++ \
 	integer_set_test \
 	date_val_test \
 	unicode_escape_test \
@@ -36,6 +40,18 @@ clone_test___LDADD = $(top_builddir)/src/libplist++-2.0.la
 
 assign_test___SOURCES = assign_test++.cpp
 assign_test___LDADD = $(top_builddir)/src/libplist++-2.0.la $(top_builddir)/src/libplist-2.0.la
+
+insert_test___SOURCES = insert_test++.cpp
+insert_test___LDADD = $(top_builddir)/src/libplist++-2.0.la $(top_builddir)/src/libplist-2.0.la
+
+lookup_test___SOURCES = lookup_test++.cpp
+lookup_test___LDADD = $(top_builddir)/src/libplist++-2.0.la $(top_builddir)/src/libplist-2.0.la
+
+remove_test___SOURCES = remove_test++.cpp
+remove_test___LDADD = $(top_builddir)/src/libplist++-2.0.la $(top_builddir)/src/libplist-2.0.la
+
+remove_node_test___SOURCES = remove_node_test++.cpp
+remove_node_test___LDADD = $(top_builddir)/src/libplist++-2.0.la $(top_builddir)/src/libplist-2.0.la
 
 plist_test_SOURCES = plist_test.c
 plist_test_LDADD = $(top_builddir)/src/libplist-2.0.la
@@ -83,6 +99,10 @@ TESTS = \
 	bigarray++.test \
 	clone++.test \
 	assign++.test \
+	insert++.test \
+	lookup++.test \
+	remove++.test \
+	remove_node++.test \
 	dates.test \
 	timezone1.test \
 	timezone2.test \
