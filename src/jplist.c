@@ -668,6 +668,9 @@ static plist_t parse_primitive(const char* js, jsmntok_info_t* ti, int* index)
                     }
                 } while (0);
                 if (!err) {
+                    /* force rounding to double; with x87 (32-bit) dval may still hold an extended precision value that is not inf yet */
+                    volatile double rval = dval;
+                    dval = rval;
                     if (isinf(dval) || isnan(dval)) {
                        PLIST_JSON_ERR("%s: unrepresentable floating point value at offset %d when parsing numerical value\n", __func__, (int)(str_val - js));
                     } else {
