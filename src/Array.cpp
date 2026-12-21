@@ -176,11 +176,17 @@ void Array::Append(const Node& node)
 
 void Array::Insert(const Node* node, unsigned int pos)
 {
-    if (node)
+    if (node && pos <= _array.size())
     {
         Node* clone = node->Clone();
+        if (plist_array_insert_item(_node, clone->GetPlist(), pos) != PLIST_ERR_SUCCESS)
+        {
+            /* The copy is not in the tree and has no parent yet, so deleting
+             * the wrapper releases the plist node as well. */
+            delete clone;
+            return;
+        }
         UpdateNodeParent(clone);
-        plist_array_insert_item(_node, clone->GetPlist(), pos);
         std::vector<Node*>::iterator it = _array.begin();
         it += pos;
         _array.insert(it, clone);
@@ -196,6 +202,11 @@ void Array::Remove(Node* node)
 {
     if (node)
     {
+        if (GetNodeIndex(node) >= _array.size())
+        {
+            /* The node is not a member of this array */
+            return;
+        }
         uint32_t pos = plist_array_get_item_index(node->GetPlist());
         if (pos == UINT_MAX) {
             return;
