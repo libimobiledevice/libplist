@@ -207,4 +207,4 @@ TESTS_ENVIRONMENT = \
 	top_builddir=$(top_builddir)
 
 clean-local:
-	if test -d $(top_builddir)/test/data; then cd $(top_builddir)/test/data && rm -f *.out *.bin *.xml; fi
+	if test -d $(top_builddir)/test/data; then cd $(top_builddir)/test/data && rm -f *.out *.bin *.xml bplist_many_refs.test.json; fi
