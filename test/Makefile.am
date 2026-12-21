@@ -1,8 +1,9 @@
-AM_CFLAGS = \
-	$(GLOBAL_CFLAGS) \
+AM_CPPFLAGS = \
 	-I$(top_srcdir)/include \
 	-I$(top_srcdir)/libcnary/include
-AM_CPPFLAGS = $(AM_CFLAGS)
+
+AM_CFLAGS = $(GLOBAL_CFLAGS)
+AM_CXXFLAGS = $(GLOBAL_CXXFLAGS)
 
 AM_LDFLAGS =
 

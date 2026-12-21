@@ -27,10 +27,12 @@ plist_la_SOURCES = \
 	plist_util.h \
 	plist.pyx
 
-plist_la_CFLAGS = \
-	-I$(top_srcdir)/include \
+plist_la_CPPFLAGS = \
+	$(AM_CPPFLAGS) \
 	-I$(top_srcdir)/src \
-	$(PYTHON_CPPFLAGS) \
+	$(PYTHON_CPPFLAGS)
+
+plist_la_CFLAGS = \
 	$(AM_CFLAGS) \
 	-Wno-shadow \
 	-Wno-redundant-decls \
