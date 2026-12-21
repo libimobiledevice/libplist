@@ -147,7 +147,7 @@ cdef class Bool(Node):
         else:
             self._c_node = plist_new_bool(bool(value))
 
-    def __nonzero__(self):
+    def __bool__(self):
         return self.get_value()
 
     def __richcmp__(self, other, op):
