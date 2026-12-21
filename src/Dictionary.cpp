@@ -91,7 +91,8 @@ Node* Dictionary::Clone() const
 
 Node* Dictionary::operator[](const std::string& key)
 {
-    return _map[key];
+    std::map<std::string,Node*>::iterator it = _map.find(key);
+    return (it == _map.end()) ? NULL : it->second;
 }
 
 Dictionary::iterator Dictionary::Begin()
@@ -173,6 +174,11 @@ void Dictionary::Remove(Node* node)
     {
         char* key = NULL;
         plist_dict_get_item_key(node->GetPlist(), &key);
+        if (key == NULL)
+        {
+            /* The node is not a member of this dictionary */
+            return;
+        }
         plist_dict_remove_item(_node, key);
         std::string skey = key;
         free(key);
