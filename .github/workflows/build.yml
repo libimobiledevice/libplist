@@ -29,6 +29,19 @@ jobs:
       run: make
     - name: make check
       run: make check
+    - name: print test logs
+      if: failure()
+      run: |
+          for I in test/*.trs; do
+            test -e "$I" || continue
+            RES=`grep ":test-result" $I |cut -d ":" -f 3`
+            if test $RES != PASS; then
+              TESTNAME=`basename $I .trs`
+              echo $TESTNAME:
+              cat test/$TESTNAME.log
+              echo
+            fi
+          done
     - name: make install
       run: sudo make install
     - name: prepare artifact
@@ -84,6 +97,19 @@ jobs:
       run: make
     - name: make check
       run: make check
+    - name: print test logs
+      if: failure()
+      run: |
+          for I in test/*.trs; do
+            test -e "$I" || continue
+            RES=`grep ":test-result" $I |cut -d ":" -f 3`
+            if test $RES != PASS; then
+              TESTNAME=`basename $I .trs`
+              echo $TESTNAME:
+              cat test/$TESTNAME.log
+              echo
+            fi
+          done
     - name: make install
       run: sudo make install
     - name: prepare artifact
@@ -145,8 +171,10 @@ jobs:
     - name: make check
       run: make check
     - name: print test logs
+      if: failure()
       run: |
           for I in test/*.trs; do
+            test -e "$I" || continue
             RES=`grep ":test-result" $I |cut -d ":" -f 3`
             if test $RES != PASS; then
               TESTNAME=`basename $I .trs`
