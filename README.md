@@ -60,8 +60,12 @@ Only the prerequisites differ and they are described in this section.
   ```shell
   sudo apt-get install \
   	doxygen \
-  	cython3
+  	cython3 \
+  	python3-dev
   ```
+
+  If `configure` complains that it cannot find `python`, run `PYTHON=python3 ./autogen.sh`,
+  or skip the Python bindings with `./autogen.sh --without-cython`.
 
 #### macOS
 
@@ -84,6 +88,10 @@ Only the prerequisites differ and they are described in this section.
   ```shell
   pip3 install cython
   ```
+
+  Make sure the Apple `ar` and `ranlib` are used and not the GNU binutils versions (e.g. from your `PATH`),
+  otherwise linking fails with `archive member '/' not a mach-o file`. If that happens, run
+  `make distclean` and configure again with `./autogen.sh AR=/usr/bin/ar RANLIB=/usr/bin/ranlib`.
 
   You might need to set a few environment variables if building of the Python bindings fail. For example, the [automated build via GitHub actions](https://github.com/libimobiledevice/libplist/blob/master/.github/workflows/build.yml)
   is setting the following environment variables:
@@ -279,5 +287,5 @@ iPadOS, tvOS, watchOS, and macOS are trademarks of Apple Inc.
 This project is an independent software library and has not been authorized,
 sponsored, or otherwise approved by Apple Inc.
 
-README Updated on: 2024-10-22
+README Updated on: 2026-12-21
 
