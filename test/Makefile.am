@@ -94,6 +94,7 @@ TESTS = \
 	entities.test \
 	empty_keys.test \
 	amp.test \
+	invalid_attr_quote.test \
 	invalid_tag.test \
 	cdata.test \
 	data_cdata.test \
@@ -147,6 +148,7 @@ EXTRA_DIST = \
 	data/empty_keys.plist \
 	data/entities.plist \
 	data/hex.plist \
+	data/invalid_attr_quote.plist \
 	data/invalid_tag.plist \
 	data/malformed_dict.bplist \
 	data/off1byte.bplist \

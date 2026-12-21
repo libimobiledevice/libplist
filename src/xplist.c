@@ -1157,7 +1157,19 @@ static plist_err_t node_from_xml(parse_ctx ctx, plist_t *plist)
             memcpy(tag, p, taglen);
             tag[taglen] = '\0';
             if (*ctx->pos != '>') {
-                find_next(ctx, "<>", 2, 1);
+                const char *attrs = ctx->pos;
+                find_next(ctx, "<>", 2, 0);
+                /* Apple ends a tag at the first '>' even inside quotes; reject
+                 * quoted values containing '>' so both parsers agree on the tag end */
+                int quotes = 0;
+                for (const char *q = attrs; q < ctx->pos; q++) {
+                    if (*q == '"') quotes++;
+                }
+                if (quotes & 1) {
+                    PLIST_XML_ERR("Unbalanced double quote in attributes of tag <%s\n", tag);
+                    ctx->err = PLIST_ERR_PARSE;
+                    goto err_out;
+                }
             }
             if (ctx->pos >= ctx->end) {
                 PLIST_XML_ERR("Unexpected EOF while parsing XML\n");
