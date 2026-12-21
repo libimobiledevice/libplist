@@ -34,7 +34,7 @@ clone_test___SOURCES = clone_test++.cpp
 clone_test___LDADD = $(top_builddir)/src/libplist++-2.0.la
 
 assign_test___SOURCES = assign_test++.cpp
-assign_test___LDADD = $(top_builddir)/src/libplist++-2.0.la
+assign_test___LDADD = $(top_builddir)/src/libplist++-2.0.la $(top_builddir)/src/libplist-2.0.la
 
 plist_test_SOURCES = plist_test.c
 plist_test_LDADD = $(top_builddir)/src/libplist-2.0.la
