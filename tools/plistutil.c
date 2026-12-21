@@ -475,6 +475,7 @@ int main(int argc, char *argv[])
             FILE *oplist = fopen(options->out_file, "wb");
             if (!oplist) {
                 fprintf(stderr, "ERROR: Could not open output file '%s': %s\n", options->out_file, strerror(errno));
+                free(plist_out);
                 free(options);
                 return 1;
             }
