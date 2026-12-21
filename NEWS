@@ -1,3 +1,36 @@
+Version 2.9.0
+~~~~~~~~~~~~~
+
+- Changes:
+  * Add CMake build system as an alternative to autotools
+  * xplist: Accept non-finite real values (nan, inf) case-insensitively and
+    reject signed nan
+  * xplist: Accept a self-closing <key/> as an empty key
+  * xplist: Reject '>' inside quoted attribute values (parser differential
+    with Apple's implementation)
+  * jplist: Parse JSON integers up to UINT64_MAX instead of clamping to
+    INT64_MAX
+  * jplist: Reject non-finite reals in JSON output, or write them as strings
+    when PLIST_OPT_COERCE is set
+  * jplist, oplist: Decode escaped UTF-16 surrogate pairs
+  * Speed up XML parsing and Base64 decoding
+  * C++: Fix Array/Dictionary assignment and copy constructors
+    (adds Structure::ReplacePlist())
+  * C++: Harden Array and Dictionary against invalid calls
+  * Windows: Don't use dllimport; only apply dllexport to DLL objects
+
+- Bugfixes:
+  * Escape backslashes in the JSON and OpenStep writers and fix the OpenStep
+    \U escape truncation
+  * xplist: Decode all text parts of a <data> node
+  * xplist: Keep dictionaries with a non-integer CF$UID value
+  * plist: Don't read past the haystack in the memmem fallback
+  * jplist: Round to double before checking for inf (fixes 32-bit x87
+    builds)
+  * plistutil: Free the output buffer if opening the output file fails
+  * cython: Use __bool__ instead of __nonzero__ for Bool
+  * Build: Prefer the source tree headers over installed ones
+
 Version 2.8.1
 ~~~~~~~~~~~~~
 
