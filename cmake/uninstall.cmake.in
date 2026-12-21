@@ -1,0 +1,15 @@
+set(manifest "@CMAKE_CURRENT_BINARY_DIR@/install_manifest.txt")
+if(NOT EXISTS "${manifest}")
+    message(FATAL_ERROR "Cannot find install manifest: ${manifest}")
+endif()
+
+file(STRINGS "${manifest}" installed_files)
+list(APPEND installed_files "@CMAKE_INSTALL_PREFIX@/@CMAKE_INSTALL_BINDIR@/plist2json")
+# the manifest does not contain DESTDIR
+foreach(file ${installed_files})
+    set(file "$ENV{DESTDIR}${file}")
+    if(EXISTS "${file}" OR IS_SYMLINK "${file}")
+        message(STATUS "Removing ${file}")
+        file(REMOVE "${file}")
+    endif()
+endforeach()

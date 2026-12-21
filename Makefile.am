@@ -16,7 +16,10 @@ endif
 
 EXTRA_DIST = \
 	README.md \
-	git-version-gen
+	git-version-gen \
+	CMakeLists.txt \
+	cmake/config.h.in \
+	cmake/uninstall.cmake.in
 
 dist-hook:
 	@if ! git diff --quiet; then echo "Uncommitted changes present; not releasing"; exit 1; fi
