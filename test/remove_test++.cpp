@@ -2,7 +2,7 @@
  * remove_test++.cpp
  *
  * Tests that PList::Dictionary::Remove(Node*) ignores a node that is not a
- * member of the dictionary instead of building a string from a NULL key.
+ * member of the dictionary, even if another dictionary holds the same key.
  */
 
 #include "plist/plist++.h"
@@ -25,6 +25,15 @@ int main(void)
         other.Append(PList::String("x"));
         d.Remove(other[0]); /* node from another container */
         err += check("removing a foreign node is ignored", d.size() == 1);
+    }
+    {
+        PList::Dictionary d;
+        PList::Dictionary other;
+        d.Set("k", PList::String("v"));
+        other.Set("k", PList::String("w"));
+        d.Remove(other["k"]); /* same key, but owned by another dictionary */
+        err += check("removing a foreign node with the same key is ignored",
+                     d.size() == 1 && other.size() == 1);
     }
     {
         PList::Dictionary d;

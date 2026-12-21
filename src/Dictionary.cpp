@@ -172,17 +172,18 @@ void Dictionary::Remove(Node* node)
 {
     if (node)
     {
-        char* key = NULL;
-        plist_dict_get_item_key(node->GetPlist(), &key);
-        if (key == NULL)
+        std::map<std::string,Node*>::iterator it = _map.begin();
+        while (it != _map.end() && it->second != node)
+        {
+            ++it;
+        }
+        if (it == _map.end())
         {
             /* The node is not a member of this dictionary */
             return;
         }
-        plist_dict_remove_item(_node, key);
-        std::string skey = key;
-        free(key);
-        _map.erase(skey);
+        plist_dict_remove_item(_node, it->first.c_str());
+        _map.erase(it);
         delete node;
     }
 }
