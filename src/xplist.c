@@ -1624,6 +1624,11 @@ static plist_err_t node_from_xml(parse_ctx ctx, plist_t *plist)
             }
 handle_closing:
             if (closing_tag) {
+                if (keyname) {
+                    PLIST_XML_ERR("missing value for key '%s'\n", keyname);
+                    ctx->err = PLIST_ERR_PARSE;
+                    goto err_out;
+                }
                 if (!node_path) {
                     PLIST_XML_ERR("node path is empty while trying to match closing tag with opening tag\n");
                     ctx->err = PLIST_ERR_PARSE;

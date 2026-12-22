@@ -154,6 +154,25 @@ static int test_scalar_with_comment_is_ok(void)
     return 1;
 }
 
+static int test_key_without_value_is_rejected(void)
+{
+    const char *bodies[] = { "<key/>", "<key>a</key>" };
+    char xml[256];
+    for (size_t i = 0; i < sizeof(bodies) / sizeof(bodies[0]); i++) {
+        snprintf(xml, sizeof(xml),
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            "<plist version=\"1.0\"><dict>%s</dict></plist>", bodies[i]);
+        plist_t root = NULL;
+        plist_err_t err = plist_from_xml(xml, (uint32_t)strlen(xml), &root);
+        if (err == PLIST_ERR_SUCCESS || root != NULL) {
+            fprintf(stderr, "key without value: expected failure for %s\n", bodies[i]);
+            plist_free(root);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int main(void)
 {
     int ok = 1;
@@ -162,6 +181,7 @@ int main(void)
     ok &= test_extra_root_value_is_rejected();
     ok &= test_scalar_then_extra_node_is_rejected();
     ok &= test_scalar_with_comment_is_ok();
+    ok &= test_key_without_value_is_rejected();
 
     return ok ? 0 : 1;
 }
