@@ -1014,11 +1014,14 @@ plist_err_t plist_from_json(const char *json, uint32_t length, plist_t * plist)
 
         r = jsmn_parse(&parser, json, length, tokens, maxtoks);
         if (r == JSMN_ERROR_NOMEM) {
-            if (maxtoks > (unsigned int)INT_MAX - 16) {
+            /* Grow geometrically: adding a fixed number of tokens per
+             * retry makes tokenisation quadratic in realloc/memset work
+             * for inputs with many tokens. */
+            if (maxtoks > (unsigned int)INT_MAX / 2) {
                 free(tokens);
                 return PLIST_ERR_NO_MEM;
             }
-            maxtoks+=16;
+            maxtoks *= 2;
             continue;
         } else if (r < 0) {
             break;

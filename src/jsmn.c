@@ -207,27 +207,26 @@ jsmnerr_t jsmn_parse(jsmn_parser *parser, const char *js, size_t length, jsmntok
 			case '}': case ']':
 				type = (c == '}' ? JSMN_OBJECT : JSMN_ARRAY);
 #ifdef JSMN_PARENT_LINKS
-				if (parser->toknext < 1) {
+				/* parser->toksuper is the innermost open container, i.e.
+				 * exactly the token this bracket must close. Using it
+				 * (and its parent link to restore toksuper) makes closing
+				 * O(1). Rescanning previous tokens, or walking the parent
+				 * chain from the most recently allocated token, is
+				 * quadratic for inputs with many sibling containers or
+				 * deep nesting (e.g. [{},{},...] or [[[...]]]). */
+				if (parser->toksuper < 0) {
+					/* unmatched closing bracket */
 					return JSMN_ERROR_INVAL;
 				}
-				token = &tokens[parser->toknext - 1];
-				for (;;) {
-					if (token->start != JSMN_POS_INVALID && token->end == JSMN_POS_INVALID) {
-						if (token->type != type) {
-							return JSMN_ERROR_INVAL;
-						}
-						if (parser->pos == SIZE_MAX) {
-							return JSMN_ERROR_INVAL;
-						}
-						token->end = parser->pos + 1;
-						parser->toksuper = token->parent;
-						break;
-					}
-					if (token->parent == -1) {
-						break;
-					}
-					token = &tokens[token->parent];
+				token = &tokens[parser->toksuper];
+				if (token->type != type) {
+					return JSMN_ERROR_INVAL;
 				}
+				if (parser->pos == SIZE_MAX) {
+					return JSMN_ERROR_INVAL;
+				}
+				token->end = parser->pos + 1;
+				parser->toksuper = token->parent;
 #else
 				for (i = parser->toknext - 1; i >= 0; i--) {
 					token = &tokens[i];

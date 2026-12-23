@@ -27,6 +27,13 @@
 #ifndef __JSMN_H_
 #define __JSMN_H_
 
+/* Parent links let jsmn match a closing bracket in O(1) via the
+ * innermost open container instead of rescanning every previous token.
+ * Without them, parsing input with many sibling containers (e.g. [{},{},...]) takes
+ * quadratic time in the number of tokens. jsmn is internal to libplist,
+ * so the token layout is not part of the public ABI. */
+#define JSMN_PARENT_LINKS
+
 #include <stddef.h>
 
 /**
