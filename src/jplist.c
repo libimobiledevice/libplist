@@ -692,107 +692,107 @@ static plist_t parse_primitive(const char* js, jsmntok_info_t* ti, int* index)
     return val;
 }
 
+static int parse_hex4(const char* s, unsigned int *out)
+{
+    unsigned int val = 0;
+    for (int k = 0; k < 4; k++) {
+        unsigned char c = (unsigned char)s[k];
+        unsigned int digit;
+        if (c >= '0' && c <= '9') {
+            digit = c - '0';
+        } else if (c >= 'A' && c <= 'F') {
+            digit = c - 'A' + 10;
+        } else if (c >= 'a' && c <= 'f') {
+            digit = c - 'a' + 10;
+        } else {
+            return 0;
+        }
+        val = (val << 4) | digit;
+    }
+    *out = val;
+    return 1;
+}
+
 static char* unescape_string(const char* str_val, size_t str_len, size_t *new_len)
 {
-    char* strval = strndup(str_val, str_len);
+    char* strval = (char*)malloc(str_len + 1);
     if (!strval) return NULL;
     size_t i = 0;
+    size_t o = 0;
     while (i < str_len) {
-        if (strval[i] == '\\' && i < str_len-1) {
-            switch (strval[i+1]) {
-                case '\"': case '/' : case '\\' : case 'b' :
-                case 'f' : case 'r' : case 'n'  : case 't' :
-                    memmove(strval+i, strval+i+1, str_len - (i+1));
-                    str_len--;
-                    switch (strval[i]) {
-                        case 'b':
-                            strval[i] = '\b';
-                            break;
-                        case 'f':
-                            strval[i] = '\f';
-                            break;
-                        case 'r':
-                            strval[i] = '\r';
-                            break;
-                        case 'n':
-                            strval[i] = '\n';
-                            break;
-                        case 't':
-                            strval[i] = '\t';
-                            break;
-                        default:
-                            break;
-                    }
-                    break;
+        if (str_val[i] == '\\' && i < str_len - 1) {
+            switch (str_val[i + 1]) {
+                case '\"': strval[o++] = '\"'; i += 2; break;
+                case '/' : strval[o++] = '/';  i += 2; break;
+                case '\\': strval[o++] = '\\'; i += 2; break;
+                case 'b' : strval[o++] = '\b'; i += 2; break;
+                case 'f' : strval[o++] = '\f'; i += 2; break;
+                case 'r' : strval[o++] = '\r'; i += 2; break;
+                case 'n' : strval[o++] = '\n'; i += 2; break;
+                case 't' : strval[o++] = '\t'; i += 2; break;
                 case 'u': {
                     unsigned int val = 0;
                     size_t esclen = 6;
-                    if (str_len-(i+2) < 4) {
-                        PLIST_JSON_ERR("%s: invalid escape sequence '%s' (too short)\n", __func__, strval+i);
+                    if (str_len - (i + 2) < 4) {
+                        PLIST_JSON_ERR("%s: invalid escape sequence '%.*s' (too short)\n", __func__, (int)(str_len - i), str_val + i);
                         free(strval);
                         return NULL;
                     }
-                    if (!(isxdigit(strval[i+2]) && isxdigit(strval[i+3]) && isxdigit(strval[i+4]) && isxdigit(strval[i+5])) || sscanf(strval+i+2, "%04x", &val) != 1) {
-                        PLIST_JSON_ERR("%s: invalid escape sequence '%.*s'\n", __func__, 6, strval+i);
+                    if (!parse_hex4(str_val + i + 2, &val)) {
+                        PLIST_JSON_ERR("%s: invalid escape sequence '%.*s'\n", __func__, 6, str_val + i);
                         free(strval);
                         return NULL;
                     }
                     if (val >= 0xD800 && val <= 0xDBFF) {
                         /* high surrogate: must be followed by an escaped low surrogate */
                         unsigned int low = 0;
-                        if (str_len-(i+2) < 10 || strval[i+6] != '\\' || strval[i+7] != 'u'
-                            || !(isxdigit(strval[i+8]) && isxdigit(strval[i+9]) && isxdigit(strval[i+10]) && isxdigit(strval[i+11]))
-                            || sscanf(strval+i+8, "%04x", &low) != 1
+                        if (str_len - (i + 2) < 10 || str_val[i + 6] != '\\' || str_val[i + 7] != 'u'
+                            || !parse_hex4(str_val + i + 8, &low)
                             || low < 0xDC00 || low > 0xDFFF) {
-                            PLIST_JSON_ERR("%s: invalid escape sequence '%.*s' (unpaired surrogate)\n", __func__, 6, strval+i);
+                            PLIST_JSON_ERR("%s: invalid escape sequence '%.*s' (unpaired surrogate)\n", __func__, 6, str_val + i);
                             free(strval);
                             return NULL;
                         }
                         val = 0x10000 + (((val - 0xD800) << 10) | (low - 0xDC00));
                         esclen = 12;
                     } else if (val >= 0xDC00 && val <= 0xDFFF) {
-                        PLIST_JSON_ERR("%s: invalid escape sequence '%.*s' (unpaired surrogate)\n", __func__, 6, strval+i);
+                        PLIST_JSON_ERR("%s: invalid escape sequence '%.*s' (unpaired surrogate)\n", __func__, 6, str_val + i);
                         free(strval);
                         return NULL;
                     }
-                    int bytelen = 0;
                     if (val >= 0x10000) {
                         /* four bytes */
-                        strval[i]   = (char)(0xF0 + ((val >> 18) & 0x7));
-                        strval[i+1] = (char)(0x80 + ((val >> 12) & 0x3F));
-                        strval[i+2] = (char)(0x80 + ((val >> 6) & 0x3F));
-                        strval[i+3] = (char)(0x80 + (val & 0x3F));
-                        bytelen = 4;
+                        strval[o++] = (char)(0xF0 + ((val >> 18) & 0x7));
+                        strval[o++] = (char)(0x80 + ((val >> 12) & 0x3F));
+                        strval[o++] = (char)(0x80 + ((val >> 6) & 0x3F));
+                        strval[o++] = (char)(0x80 + (val & 0x3F));
                     } else if (val >= 0x800) {
                         /* three bytes */
-                        strval[i]   = (char)(0xE0 + ((val >> 12) & 0xF));
-                        strval[i+1] = (char)(0x80 + ((val >> 6) & 0x3F));
-                        strval[i+2] = (char)(0x80 + (val & 0x3F));
-                        bytelen = 3;
+                        strval[o++] = (char)(0xE0 + ((val >> 12) & 0xF));
+                        strval[o++] = (char)(0x80 + ((val >> 6) & 0x3F));
+                        strval[o++] = (char)(0x80 + (val & 0x3F));
                     } else if (val >= 0x80) {
                         /* two bytes */
-                        strval[i]   = (char)(0xC0 + ((val >> 6) & 0x1F));
-                        strval[i+1] = (char)(0x80 + (val & 0x3F));
-                        bytelen = 2;
+                        strval[o++] = (char)(0xC0 + ((val >> 6) & 0x1F));
+                        strval[o++] = (char)(0x80 + (val & 0x3F));
                     } else {
                         /* one byte */
-                        strval[i] = (char)(val & 0x7F);
-                        bytelen = 1;
+                        strval[o++] = (char)(val & 0x7F);
                     }
-                    memmove(strval+i+bytelen, strval+i+esclen, str_len - (i+esclen-1));
-                    str_len -= (esclen-bytelen);
+                    i += esclen;
                 }   break;
                 default:
-                    PLIST_JSON_ERR("%s: invalid escape sequence '%.*s'\n", __func__, 2, strval+i);
+                    PLIST_JSON_ERR("%s: invalid escape sequence '%.*s'\n", __func__, 2, str_val + i);
                     free(strval);
                     return NULL;
             }
+        } else {
+            strval[o++] = str_val[i++];
         }
-        i++;
     }
-    strval[str_len] = '\0';
+    strval[o] = '\0';
     if (new_len) {
-        *new_len = str_len;
+        *new_len = o;
     }
     return strval;
 }
