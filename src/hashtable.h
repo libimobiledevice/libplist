@@ -21,6 +21,7 @@
 #ifndef HASHTABLE_H
 #define HASHTABLE_H
 #include <stdlib.h>
+#include <stdint.h>
 
 typedef struct hashentry_t {
 	void *key;
@@ -33,7 +34,9 @@ typedef int (*compare_func_t)(const void *a, const void *b);
 typedef void (*free_func_t)(void *ptr);
 
 typedef struct hashtable_t {
-	hashentry_t *entries[4096];
+	hashentry_t **entries;
+	size_t nbuckets; /* always a power of two */
+	uint32_t seed;
 	size_t count;
 	hash_func_t hash_func;
 	compare_func_t compare_func;
