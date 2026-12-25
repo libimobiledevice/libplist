@@ -105,11 +105,28 @@ int plist_real_to_time64(double realval, Time64_T *timev)
         return -1;
     }
 
-    if (realval < (double)TIME64_MIN - (double)MAC_EPOCH ||
-        realval > (double)TIME64_MAX - (double)MAC_EPOCH) {
+    /* (double)TIME64_MAX rounds up to 2^63 in IEEE-754 double, so reject
+     * anything >= (double)TIME64_MAX before casting to Time64_T. */
+    if (realval >= (double)TIME64_MAX) {
         return -1;
     }
 
-    *timev = (Time64_T)realval + MAC_EPOCH;
+    if (realval < (double)TIME64_MIN) {
+        /* Values below -2^63 have ULP >= 2048 (no fractional part); shift
+         * before casting so the conversion to Time64_T stays in range. */
+        double shifted = realval + (double)MAC_EPOCH;
+        if (shifted < (double)TIME64_MIN) {
+            return -1;
+        }
+        *timev = (Time64_T)shifted;
+        return 0;
+    }
+
+    Time64_T sec = (Time64_T)realval;
+    if (sec > TIME64_MAX - MAC_EPOCH) {
+        return -1;
+    }
+
+    *timev = sec + MAC_EPOCH;
     return 0;
 }
