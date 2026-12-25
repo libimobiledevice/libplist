@@ -233,9 +233,9 @@ static plist_err_t node_to_xml(node_t node, bytearray_t **outbuf, uint32_t depth
                 struct tm _tmcopy;
                 copy_TM64_to_tm(btime, &_tmcopy);
                 val_len = strftime(val, sizeof(val), "%Y-%m-%dT%H:%M:%SZ", &_tmcopy);
-                if (val_len <= 0) {
-                    snprintf(val, sizeof(val), "1970-01-01T00:00:00Z");
-                }
+            }
+            if (val_len <= 0) {
+                val_len = snprintf(val, sizeof(val), "1970-01-01T00:00:00Z");
             }
         }
         break;
