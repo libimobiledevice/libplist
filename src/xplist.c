@@ -859,112 +859,112 @@ static text_part_t* get_text_parts(parse_ctx ctx, const char* tag, size_t tag_le
 
 static int unescape_entities(char *str, size_t *length)
 {
-    size_t i = 0;
     size_t len = *length;
-    while (len > 0 && i < len-1) {
-        if (str[i] == '&') {
-            char *entp = str + i + 1;
-            while (i < len && str[i] != ';') {
-                i++;
-            }
-            if (i >= len) {
-                PLIST_XML_ERR("Invalid entity sequence encountered (missing terminating ';')\n");
+    size_t r = 0;
+    size_t w = 0;
+    while (r < len) {
+        if (str[r] != '&') {
+            str[w++] = str[r++];
+            continue;
+        }
+        const char *entp = str + r + 1;
+        const char *semi = (const char *)memchr(entp, ';', len - (r + 1));
+        if (!semi) {
+            PLIST_XML_ERR("Invalid entity sequence encountered (missing terminating ';')\n");
+            return -1;
+        }
+        size_t entlen = (size_t)(semi - entp);
+        if (entlen == 0) {
+            PLIST_XML_ERR("Invalid empty entity sequence &;\n");
+            return -1;
+        }
+        if (entlen > 256) {
+            PLIST_XML_ERR("Rejecting absurdly large entity at &%.*s...\n", 8, entp);
+            return -1;
+        }
+        if (entlen == 3 && memcmp(entp, "amp", 3) == 0) {
+            str[w++] = '&';
+        } else if (entlen == 4 && memcmp(entp, "apos", 4) == 0) {
+            str[w++] = '\'';
+        } else if (entlen == 4 && memcmp(entp, "quot", 4) == 0) {
+            str[w++] = '"';
+        } else if (entlen == 2 && memcmp(entp, "lt", 2) == 0) {
+            str[w++] = '<';
+        } else if (entlen == 2 && memcmp(entp, "gt", 2) == 0) {
+            str[w++] = '>';
+        } else if (*entp == '#') {
+            /* numerical character reference */
+            uint64_t val = 0;
+            if (entlen > 8) {
+                PLIST_XML_ERR("Invalid numerical character reference encountered, sequence too long: &%.*s;\n", (int)entlen, entp);
                 return -1;
             }
-            size_t entlen = (size_t)(str+i - entp);
-            if (entlen > 0) {
-                if (entlen > 256) {
-                    PLIST_XML_ERR("Rejecting absurdly large entity at &%.*s...\n", 8, entp);
+            if (entlen >= 2 && (entp[1] == 'x' || entp[1] == 'X')) {
+                if (entlen < 3) {
+                    PLIST_XML_ERR("Invalid numerical character reference encountered, sequence too short: &%.*s;\n", (int)entlen, entp);
                     return -1;
                 }
-                size_t bytelen = 1;
-                if (entlen == 3 && memcmp(entp, "amp", 3) == 0) {
-                    /* the '&' is already there */
-                } else if (entlen == 4 && memcmp(entp, "apos", 4) == 0) {
-                    *(entp-1) = '\'';
-                } else if (entlen == 4 && memcmp(entp, "quot", 4) == 0) {
-                    *(entp-1) = '"';
-                } else if (entlen == 2 && memcmp(entp, "lt", 2) == 0) {
-                    *(entp-1) = '<';
-                } else if (entlen == 2 && memcmp(entp, "gt", 2) == 0) {
-                    *(entp-1) = '>';
-                } else if (*entp == '#') {
-                    /* numerical  character reference */
-                    uint64_t val = 0;
-                    char* ep = NULL;
-                    if (entlen > 8) {
-                        PLIST_XML_ERR("Invalid numerical character reference encountered, sequence too long: &%.*s;\n", (int)entlen, entp);
-                        return -1;
-                    }
-                    if (entlen >= 2 && (entp[1] == 'x' || entp[1] == 'X')) {
-                        if (entlen < 3) {
-                            PLIST_XML_ERR("Invalid numerical character reference encountered, sequence too short: &%.*s;\n", (int)entlen, entp);
-                            return -1;
-                        }
-                        val = strtoull(entp+2, &ep, 16);
+                for (size_t j = 2; j < entlen; j++) {
+                    unsigned char ch = (unsigned char)entp[j];
+                    unsigned int digit;
+                    if (ch >= '0' && ch <= '9') {
+                        digit = (unsigned int)(ch - '0');
+                    } else if (ch >= 'a' && ch <= 'f') {
+                        digit = (unsigned int)(ch - 'a' + 10);
+                    } else if (ch >= 'A' && ch <= 'F') {
+                        digit = (unsigned int)(ch - 'A' + 10);
                     } else {
-                        if (entlen < 2) {
-                            PLIST_XML_ERR("Invalid numerical character reference encountered, sequence too short: &%.*s;\n", (int)entlen, entp);
-                            return -1;
-                        }
-                        val = strtoull(entp+1, &ep, 10);
-                    }
-                    if (val == 0 || val > 0x10FFFF || (size_t)(ep-entp) != entlen) {
                         PLIST_XML_ERR("Invalid numerical character reference found: &%.*s;\n", (int)entlen, entp);
                         return -1;
                     }
-                    if (val >= 0xD800 && val <= 0xDFFF) {
-                        PLIST_XML_ERR("Invalid numerical character reference found (surrogate): &%.*s;\n", (int)entlen, entp);
+                    val = (val << 4) | digit;
+                }
+            } else {
+                if (entlen < 2) {
+                    PLIST_XML_ERR("Invalid numerical character reference encountered, sequence too short: &%.*s;\n", (int)entlen, entp);
+                    return -1;
+                }
+                for (size_t j = 1; j < entlen; j++) {
+                    unsigned char ch = (unsigned char)entp[j];
+                    if (ch < '0' || ch > '9') {
+                        PLIST_XML_ERR("Invalid numerical character reference found: &%.*s;\n", (int)entlen, entp);
                         return -1;
                     }
-                    /* convert to UTF8 */
-                    if (val >= 0x10000) {
-                        /* four bytes */
-                        *(entp-1) = (char)(0xF0 + ((val >> 18) & 0x7));
-                        *(entp+0) = (char)(0x80 + ((val >> 12) & 0x3F));
-                        *(entp+1) = (char)(0x80 + ((val >> 6) & 0x3F));
-                        *(entp+2) = (char)(0x80 + (val & 0x3F));
-                        entp+=3;
-                        bytelen = 4;
-                    } else if (val >= 0x800) {
-                        /* three bytes */
-                        *(entp-1) = (char)(0xE0 + ((val >> 12) & 0xF));
-                        *(entp+0) = (char)(0x80 + ((val >> 6) & 0x3F));
-                        *(entp+1) = (char)(0x80 + (val & 0x3F));
-                        entp+=2;
-                        bytelen = 3;
-                    } else if (val >= 0x80) {
-                        /* two bytes */
-                        *(entp-1) = (char)(0xC0 + ((val >> 6) & 0x1F));
-                        *(entp+0) = (char)(0x80 + (val & 0x3F));
-                        entp++;
-                        bytelen = 2;
-                    } else {
-                        /* one byte */
-                        *(entp-1) = (char)(val & 0x7F);
-                    }
-                } else {
-                    PLIST_XML_ERR("Invalid entity encountered: &%.*s;\n", (int)entlen, entp);
-                    return -1;
+                    val = val * 10 + (uint64_t)(ch - '0');
                 }
-                memmove(entp, str+i+1, len - i); /* include '\0' */
-                size_t dec = entlen + 1 - bytelen;
-                size_t shrink = entlen + 2 - bytelen;
-                if (i < dec || len < shrink) {
-                    PLIST_XML_ERR("Internal error: length underflow?!\n");
-                    return -1;
-                }
-                i -= dec;
-                len -= shrink;
-                continue;
-            } else {
-                PLIST_XML_ERR("Invalid empty entity sequence &;\n");
+            }
+            if (val == 0 || val > 0x10FFFF) {
+                PLIST_XML_ERR("Invalid numerical character reference found: &%.*s;\n", (int)entlen, entp);
                 return -1;
             }
+            if (val >= 0xD800 && val <= 0xDFFF) {
+                PLIST_XML_ERR("Invalid numerical character reference found (surrogate): &%.*s;\n", (int)entlen, entp);
+                return -1;
+            }
+            /* convert to UTF-8 */
+            if (val >= 0x10000) {
+                str[w++] = (char)(0xF0 + ((val >> 18) & 0x7));
+                str[w++] = (char)(0x80 + ((val >> 12) & 0x3F));
+                str[w++] = (char)(0x80 + ((val >> 6) & 0x3F));
+                str[w++] = (char)(0x80 + (val & 0x3F));
+            } else if (val >= 0x800) {
+                str[w++] = (char)(0xE0 + ((val >> 12) & 0xF));
+                str[w++] = (char)(0x80 + ((val >> 6) & 0x3F));
+                str[w++] = (char)(0x80 + (val & 0x3F));
+            } else if (val >= 0x80) {
+                str[w++] = (char)(0xC0 + ((val >> 6) & 0x1F));
+                str[w++] = (char)(0x80 + (val & 0x3F));
+            } else {
+                str[w++] = (char)(val & 0x7F);
+            }
+        } else {
+            PLIST_XML_ERR("Invalid entity encountered: &%.*s;\n", (int)entlen, entp);
+            return -1;
         }
-        i++;
+        r = (size_t)(semi - str) + 1;
     }
-    *length = len;
+    str[w] = '\0';
+    *length = w;
     return 0;
 }
 
