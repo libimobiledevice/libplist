@@ -1090,7 +1090,7 @@ plist_err_t plist_from_bin(const char *plist_bin, uint32_t length, plist_t * pli
     return PLIST_ERR_SUCCESS;
 }
 
-static unsigned int plist_data_hash(const void* key)
+static unsigned int plist_data_hash(const void* key, uint64_t seed)
 {
     plist_data_t data = plist_get_data((plist_t) key);
 
@@ -1127,14 +1127,11 @@ static unsigned int plist_data_hash(const void* key)
         break;
     }
 
-    // now perform hash using djb2 hashing algorithm
-    // see: http://www.cse.yorku.ca/~oz/hash.html
-    hash += 5381;
-    for (i = 0; i < size; buff++, i++) {
-        hash = ((hash << 5) + hash) + *buff;
-    }
-
-    return hash;
+    /* Keyed hash: string/key nodes here carry attacker-controlled content
+     * from a parsed plist, so an unkeyed hash would allow the same
+     * hash-flooding quadratic behaviour during plist_to_bin(). */
+    (void)i;
+    return (unsigned int)(hash_table_keyed_hash(buff, size, seed) ^ hash);
 }
 
 struct serialize_s
