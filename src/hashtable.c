@@ -20,17 +20,107 @@
  */
 #include "hashtable.h"
 
+#include <string.h>
+#include <time.h>
+#if defined(__linux__)
+#include <sys/random.h>
+#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+#include <stdlib.h> /* arc4random_buf */
+#elif defined(_WIN32)
+#include <windows.h>
+#include <bcrypt.h>
+#endif
+
+#define HASH_TABLE_INITIAL_CAPACITY 512
+
+/* Per-table random seed so hash-flooding key sets cannot be precomputed.
+ * Falls back to mixing time/address/counter where no OS RNG is available;
+ * that is weaker, but still defeats offline precomputation for a given run. */
+static uint64_t hash_table_random_seed(void)
+{
+	uint64_t seed = 0;
+#if defined(__linux__)
+	if (getrandom(&seed, sizeof(seed), 0) == (ssize_t)sizeof(seed) && seed != 0) {
+		return seed;
+	}
+#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+	arc4random_buf(&seed, sizeof(seed));
+	if (seed != 0) {
+		return seed;
+	}
+#elif defined(_WIN32)
+	if (BCryptGenRandom(NULL, (PUCHAR)&seed, sizeof(seed), BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0 && seed != 0) {
+		return seed;
+	}
+#endif
+	static uint64_t counter = 0;
+	counter += 0x9e3779b97f4a7c15ULL;
+	seed = counter ^ ((uint64_t)(uintptr_t)&seed << 16) ^ (uint64_t)time(NULL);
+	seed ^= seed >> 33;
+	seed *= 0xff51afd7ed558ccdULL;
+	seed ^= seed >> 33;
+	return seed ? seed : 0x9e3779b97f4a7c15ULL;
+}
+
+#define SIPROUND do { \
+	v0 += v1; v1 = (v1 << 13) | (v1 >> 51); v1 ^= v0; \
+	v0 = (v0 << 32) | (v0 >> 32); \
+	v2 += v3; v3 = (v3 << 16) | (v3 >> 48); v3 ^= v2; \
+	v0 += v3; v3 = (v3 << 21) | (v3 >> 43); v3 ^= v0; \
+	v2 += v1; v1 = (v1 << 17) | (v1 >> 47); v1 ^= v2; \
+	v2 = (v2 << 32) | (v2 >> 32); \
+} while (0)
+
+uint64_t hash_table_keyed_hash(const void *data, size_t len, uint64_t seed)
+{
+	/* SipHash-2-4 with a 128-bit key derived from the per-table seed. */
+	uint64_t k0 = seed;
+	uint64_t k1 = seed ^ 0x9e3779b97f4a7c15ULL;
+	k1 ^= k1 >> 33; k1 *= 0xff51afd7ed558ccdULL; k1 ^= k1 >> 33;
+	uint64_t v0 = k0 ^ 0x736f6d6570736575ULL;
+	uint64_t v1 = k1 ^ 0x646f72616e646f6dULL;
+	uint64_t v2 = k0 ^ 0x6c7967656e657261ULL;
+	uint64_t v3 = k1 ^ 0x7465646279746573ULL;
+	const unsigned char *p = (const unsigned char*)data;
+	size_t remaining = len;
+	while (remaining >= 8) {
+		uint64_t m;
+		memcpy(&m, p, 8);
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+		m = __builtin_bswap64(m);
+#endif
+		v3 ^= m;
+		SIPROUND; SIPROUND;
+		v0 ^= m;
+		p += 8;
+		remaining -= 8;
+	}
+	uint64_t last = (uint64_t)(len & 0xff) << 56;
+	for (size_t i = 0; i < remaining; i++) {
+		last |= (uint64_t)p[i] << (8 * i);
+	}
+	v3 ^= last;
+	SIPROUND; SIPROUND;
+	v0 ^= last;
+	v2 ^= 0xff;
+	SIPROUND; SIPROUND; SIPROUND; SIPROUND;
+	return v0 ^ v1 ^ v2 ^ v3;
+}
+
 hashtable_t* hash_table_new(hash_func_t hash_func, compare_func_t compare_func, free_func_t free_func)
 {
 	hashtable_t* ht = (hashtable_t*)malloc(sizeof(hashtable_t));
-	int i;
 	if (!ht) {
 		return NULL;
 	}
-	for (i = 0; i < 4096; i++) {
-		ht->entries[i] = NULL;
+	ht->capacity = HASH_TABLE_INITIAL_CAPACITY;
+	ht->entries = (hashentry_t**)calloc(ht->capacity, sizeof(hashentry_t*));
+	if (!ht->entries) {
+		free(ht);
+		return NULL;
 	}
 	ht->count = 0;
+	ht->seed = hash_table_random_seed();
 	ht->hash_func = hash_func;
 	ht->compare_func = compare_func;
 	ht->free_func = free_func;
@@ -41,69 +131,83 @@ void hash_table_destroy(hashtable_t *ht)
 {
 	if (!ht) return;
 
-	int i = 0;
-	for (i = 0; i < 4096; i++) {
-		if (ht->entries[i]) {
-			hashentry_t* e = ht->entries[i];
-			while (e) {
-				if (ht->free_func) {
-					ht->free_func(e->value);
-				}
-				hashentry_t* old = e;
-				e = e->next;
-				free(old);
+	for (size_t i = 0; i < ht->capacity; i++) {
+		hashentry_t* e = ht->entries[i];
+		while (e) {
+			if (ht->free_func) {
+				ht->free_func(e->value);
 			}
+			hashentry_t* old = e;
+			e = e->next;
+			free(old);
 		}
 	}
+	free(ht->entries);
 	free(ht);
+}
+
+/* Grow (rehash) when the load factor would exceed 1, so bucket chains stay
+ * short even for very large dictionaries. Failure keeps the old table. */
+static void hash_table_maybe_grow(hashtable_t* ht)
+{
+	if (ht->count + 1 <= ht->capacity) {
+		return;
+	}
+	size_t new_capacity = ht->capacity * 2;
+	if (new_capacity < ht->capacity || new_capacity > SIZE_MAX / sizeof(hashentry_t*)) {
+		return;
+	}
+	hashentry_t** new_entries = (hashentry_t**)calloc(new_capacity, sizeof(hashentry_t*));
+	if (!new_entries) {
+		return;
+	}
+	for (size_t i = 0; i < ht->capacity; i++) {
+		hashentry_t* e = ht->entries[i];
+		while (e) {
+			hashentry_t* next = e->next;
+			size_t idx = ht->hash_func(e->key, ht->seed) & (new_capacity - 1);
+			e->next = new_entries[idx];
+			new_entries[idx] = e;
+			e = next;
+		}
+	}
+	free(ht->entries);
+	ht->entries = new_entries;
+	ht->capacity = new_capacity;
 }
 
 int hash_table_insert(hashtable_t* ht, void *key, void *value)
 {
 	if (!ht || !key) return -1;
 
-	unsigned int hash = ht->hash_func(key);
+	size_t idx0 = ht->hash_func(key, ht->seed) & (ht->capacity - 1);
 
-	int idx0 = hash & 0xFFF;
-
-	// get the idx0 list
 	hashentry_t* e = ht->entries[idx0];
 	while (e) {
 		if (ht->compare_func(e->key, key)) {
-			// element already present. replace value.
 			e->value = value;
 			return 0;
 		}
 		e = e->next;
 	}
 
-	// if we get here, the element is not yet in the list.
-
-	// make a new entry.
 	hashentry_t* entry = (hashentry_t*)malloc(sizeof(hashentry_t));
 	if (!entry) {
 		return -1;
 	}
 	entry->key = key;
 	entry->value = value;
-	if (!ht->entries[idx0]) {
-		// first entry
-		entry->next = NULL;
-	} else {
-		// add to list
-		entry->next = ht->entries[idx0];
-	}
+	entry->next = ht->entries[idx0];
 	ht->entries[idx0] = entry;
 	ht->count++;
+	hash_table_maybe_grow(ht);
 	return 0;
 }
 
 void* hash_table_lookup(hashtable_t* ht, void *key)
 {
 	if (!ht || !key) return NULL;
-	unsigned int hash = ht->hash_func(key);
-
-	int idx0 = hash & 0xFFF;
+	size_t idx0 = ht->hash_func(key, ht->seed) & (ht->capacity - 1);
 
 	hashentry_t* e = ht->entries[idx0];
 	while (e) {
@@ -119,16 +223,12 @@ void hash_table_remove(hashtable_t* ht, void *key)
 {
 	if (!ht || !key) return;
 
-	unsigned int hash = ht->hash_func(key);
+	size_t idx0 = ht->hash_func(key, ht->seed) & (ht->capacity - 1);
 
-	int idx0 = hash & 0xFFF;
-
-	// get the idx0 list
 	hashentry_t* e = ht->entries[idx0];
 	hashentry_t* last = e;
 	while (e) {
 		if (ht->compare_func(e->key, key)) {
-			// found element, remove it from the list
 			hashentry_t* old = e;
 			if (e == ht->entries[idx0]) {
 				ht->entries[idx0] = e->next;
@@ -139,6 +239,7 @@ void hash_table_remove(hashtable_t* ht, void *key)
 				ht->free_func(old->value);
 			}
 			free(old);
+			if (ht->count > 0) ht->count--;
 			return;
 		}
 		last = e;

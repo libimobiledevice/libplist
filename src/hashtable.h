@@ -21,6 +21,8 @@
 #ifndef HASHTABLE_H
 #define HASHTABLE_H
 #include <stdlib.h>
+#include <stddef.h>
+#include <stdint.h>
 
 typedef struct hashentry_t {
 	void *key;
@@ -28,19 +30,24 @@ typedef struct hashentry_t {
 	struct hashentry_t *next;
 } hashentry_t;
 
-typedef unsigned int(*hash_func_t)(const void* key);
+typedef unsigned int(*hash_func_t)(const void* key, uint64_t seed);
 typedef int (*compare_func_t)(const void *a, const void *b);
 typedef void (*free_func_t)(void *ptr);
 
 typedef struct hashtable_t {
-	hashentry_t *entries[4096];
+	hashentry_t **entries;
+	size_t capacity;
 	size_t count;
+	uint64_t seed;
 	hash_func_t hash_func;
 	compare_func_t compare_func;
 	free_func_t free_func;
 } hashtable_t;
 
 hashtable_t* hash_table_new(hash_func_t hash_func, compare_func_t compare_func, free_func_t free_func);
+/* SipHash-2-4 keyed with the per-table seed; use for attacker-controlled keys
+ * so colliding key sets cannot be precomputed offline (hash flooding). */
+uint64_t hash_table_keyed_hash(const void *data, size_t len, uint64_t seed);
 void hash_table_destroy(hashtable_t *ht);
 
 /* returns 0 on success, -1 on error (invalid argument or out of memory) */

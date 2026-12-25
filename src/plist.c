@@ -374,16 +374,15 @@ plist_data_t plist_new_plist_data(void)
     return (plist_data_t) calloc(1, sizeof(struct plist_data_s));
 }
 
-static unsigned int dict_key_hash(const void *data)
+static unsigned int dict_key_hash(const void *data, uint64_t seed)
 {
     plist_data_t keydata = (plist_data_t)data;
-    unsigned int hash = 5381;
-    size_t i;
-    char *str = keydata->strval;
-    for (i = 0; i < keydata->length; str++, i++) {
-        hash = ((hash << 5) + hash) + *str;
-    }
-    return hash;
+    /* Dictionary keys are attacker-controlled when parsing untrusted
+     * plists; a fixed unkeyed hash (previously djb2, bucket = hash & 0xFFF)
+     * lets a crafted file put every key in one bucket and makes each
+     * plist_dict_set_item() scan the whole chain: quadratic parse time.
+     * Key the hash with the per-table random seed instead. */
+    return (unsigned int)hash_table_keyed_hash(keydata->strval, keydata->length, seed);
 }
 
 static int dict_key_compare(const void* a, const void* b)

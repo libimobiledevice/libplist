@@ -103,9 +103,9 @@ extern plist_err_t plist_write_to_stream_default(plist_t plist, FILE *stream, pl
 extern plist_err_t plist_write_to_stream_limd(plist_t plist, FILE *stream, plist_write_options_t options);
 extern plist_err_t plist_write_to_stream_plutil(plist_t plist, FILE *stream, plist_write_options_t options);
 
-static inline unsigned int plist_node_ptr_hash(const void *ptr)
+static inline unsigned int plist_node_ptr_hash(const void *ptr, uint64_t seed)
 {
-    uintptr_t h = (uintptr_t)ptr;
+    uintptr_t h = (uintptr_t)ptr ^ (uintptr_t)seed;
     h ^= (h >> 16);
     h *= 0x85ebca6b;
     return (unsigned int)h;
