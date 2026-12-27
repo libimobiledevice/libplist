@@ -1,3 +1,18 @@
+Version 2.9.1
+~~~~~~~~~~~~~
+
+- Changes:
+  * Fix hash-flooding in dictionary handling: use a keyed hash (SipHash-2-4)
+    with a random per-table seed and grow the hash table dynamically; this
+    also speeds up parsing and writing of large dictionaries
+  * jplist: Make JSON tokenization and string unescaping linear-time
+  * xplist: Unescape XML entities in a single linear pass
+
+- Bugfixes:
+  * Fix signed overflow in date conversion for extreme date values and no
+    longer write an empty <date/> in XML output
+  * xplist: Reject dictionary keys without values
+
 Version 2.9.0
 ~~~~~~~~~~~~~
 
