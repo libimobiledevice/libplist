@@ -239,6 +239,8 @@ struct bplist_data {
     uint32_t level;
     uint64_t nodes_parsed;
     uint64_t max_nodes;
+    uint64_t payload_bytes;
+    uint64_t max_payload_bytes;
     ptrarray_t* used_indexes;
     plist_err_t err;
 };
@@ -271,6 +273,23 @@ static int bplist_read_object_ref(const struct bplist_data *bplist, const char *
         return 0;
     }
     *ref = UINT_TO_HOST(refs + ref_offset, bplist->ref_size);
+    return 1;
+}
+
+/*
+ * Charge the payload bytes copied for a string/data/unicode node against
+ * a total budget. Limiting the number of nodes alone is not enough: an
+ * array of N references to one shared S-byte string creates N nodes but
+ * copies N*S bytes, and both N and S can be about half the input size,
+ * so memory use grows quadratically with the input size.
+ */
+static int bplist_charge_payload(struct bplist_data *bplist, uint64_t bytes)
+{
+    if (bytes > bplist->max_payload_bytes ||
+        bplist->payload_bytes > bplist->max_payload_bytes - bytes) {
+        return 0;
+    }
+    bplist->payload_bytes += bytes;
     return 1;
 }
 
@@ -834,11 +853,21 @@ static plist_t parse_bin_node(struct bplist_data *bplist, const char** object)
             PLIST_BIN_ERR("%s: BPLIST_DATA data bytes point outside of valid range\n", __func__);
             return NULL;
         }
+        if (!bplist_charge_payload(bplist, size)) {
+            PLIST_BIN_ERR("%s: total payload size exceeds limit (reference expansion?)\n", __func__);
+            bplist->err = PLIST_ERR_PARSE;
+            return NULL;
+        }
         return parse_data_node(object, size);
 
     case BPLIST_STRING:
         if (!bplist_object_range_valid(bplist, *object, size)) {
             PLIST_BIN_ERR("%s: BPLIST_STRING data bytes point outside of valid range\n", __func__);
+            return NULL;
+        }
+        if (!bplist_charge_payload(bplist, size)) {
+            PLIST_BIN_ERR("%s: total payload size exceeds limit (reference expansion?)\n", __func__);
+            bplist->err = PLIST_ERR_PARSE;
             return NULL;
         }
         return parse_string_node(object, size);
@@ -850,6 +879,12 @@ static plist_t parse_bin_node(struct bplist_data *bplist, const char** object)
         }
         if (!bplist_object_range_valid(bplist, *object, data_size)) {
             PLIST_BIN_ERR("%s: BPLIST_UNICODE data bytes point outside of valid range\n", __func__);
+            return NULL;
+        }
+        /* UTF-8 output is at most 4 bytes per UTF-16 code unit */
+        if (!bplist_charge_payload(bplist, 2 * data_size)) {
+            PLIST_BIN_ERR("%s: total payload size exceeds limit (reference expansion?)\n", __func__);
+            bplist->err = PLIST_ERR_PARSE;
             return NULL;
         }
         return parse_unicode_node(object, size);
@@ -1071,6 +1106,11 @@ plist_err_t plist_from_bin(const char *plist_bin, uint32_t length, plist_t * pli
     /* A reference takes up at least one byte of input, so a file that shares
        objects without expanding containers never exceeds the input size. */
     bplist.max_nodes = num_objects * 16 + 65536 + length;
+    bplist.payload_bytes = 0;
+    /* Without reference sharing, total string/data payload cannot exceed
+       the input size. Allow generous headroom for shared objects, but
+       keep total copied payload linear in the input size. */
+    bplist.max_payload_bytes = (uint64_t)length * 16 + 16 * 1024 * 1024;
     bplist.used_indexes = ptr_array_new(16);
     bplist.err = PLIST_ERR_SUCCESS;
 

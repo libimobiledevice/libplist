@@ -16,6 +16,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 #include <inttypes.h>
@@ -187,6 +188,67 @@ static int test_data_beyond_object_area_is_rejected(void)
     return ok;
 }
 
+/*
+ * An array of N references to one shared S-byte string must not copy
+ * N*S payload bytes: with N and S each about half the input size this
+ * is quadratic memory amplification. Moderate sharing stays valid.
+ */
+static uint8_t *build_shared_string_bplist(uint32_t nrefs, uint32_t slen, uint32_t *out_len)
+{
+    size_t obj0_len = 6 + nrefs;
+    size_t obj1_len = 6 + slen;
+    size_t oto = 8 + obj0_len + obj1_len;
+    size_t total = oto + 8 + 32;
+    uint8_t *buf = malloc(total);
+    uint8_t *w = buf;
+    uint32_t offs[2];
+    int i;
+    if (!buf) return NULL;
+    memcpy(w, "bplist00", 8); w += 8;
+    *w++ = 0xAF; *w++ = 0x12;
+    *w++ = (nrefs >> 24) & 0xFF; *w++ = (nrefs >> 16) & 0xFF;
+    *w++ = (nrefs >> 8) & 0xFF; *w++ = nrefs & 0xFF;
+    memset(w, 0x01, nrefs); w += nrefs;
+    *w++ = 0x5F; *w++ = 0x12;
+    *w++ = (slen >> 24) & 0xFF; *w++ = (slen >> 16) & 0xFF;
+    *w++ = (slen >> 8) & 0xFF; *w++ = slen & 0xFF;
+    memset(w, 0x41, slen); w += slen;
+    offs[0] = 8; offs[1] = (uint32_t)(8 + obj0_len);
+    for (i = 0; i < 2; i++) {
+        *w++ = (offs[i] >> 24) & 0xFF; *w++ = (offs[i] >> 16) & 0xFF;
+        *w++ = (offs[i] >> 8) & 0xFF; *w++ = offs[i] & 0xFF;
+    }
+    memset(w, 0, 6); w[6] = 4; w[7] = 1;
+    put_be64(w + 8, 2); put_be64(w + 16, 0); put_be64(w + 24, oto);
+    *out_len = (uint32_t)total;
+    return buf;
+}
+
+static int test_shared_string_expansion(void)
+{
+    uint32_t len = 0;
+    plist_t root = NULL;
+    plist_err_t err;
+    int ok = 1;
+    uint8_t *buf = build_shared_string_bplist(100, 1000, &len);
+    if (!buf) return 0;
+    err = plist_from_bin((const char *)buf, len, &root);
+    if (err != PLIST_ERR_SUCCESS || !root) {
+        fprintf(stderr, "shared_string small: expected success, got %d\n", err);
+        ok = 0;
+    }
+    plist_free(root); root = NULL; free(buf);
+    buf = build_shared_string_bplist(5000, 5000, &len);
+    if (!buf) return 0;
+    err = plist_from_bin((const char *)buf, len, &root);
+    if (err == PLIST_ERR_SUCCESS) {
+        fprintf(stderr, "shared_string expansion: expected failure\n");
+        ok = 0;
+    }
+    plist_free(root); free(buf);
+    return ok;
+}
+
 int main(void)
 {
     int ok = 1;
@@ -194,6 +256,7 @@ int main(void)
     ok &= test_array_ref_sizes();
     ok &= test_dict_ref_size();
     ok &= test_data_beyond_object_area_is_rejected();
+    ok &= test_shared_string_expansion();
 
     return ok ? 0 : 1;
 }
