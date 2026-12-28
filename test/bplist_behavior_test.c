@@ -193,10 +193,10 @@ static int test_data_beyond_object_area_is_rejected(void)
  * N*S payload bytes: with N and S each about half the input size this
  * is quadratic memory amplification. Moderate sharing stays valid.
  */
-static uint8_t *build_shared_string_bplist(uint32_t nrefs, uint32_t slen, uint32_t *out_len)
+static uint8_t *build_shared_payload_bplist(uint8_t marker, uint32_t nrefs, uint32_t count, uint32_t payload_len, uint32_t *out_len)
 {
     size_t obj0_len = 6 + nrefs;
-    size_t obj1_len = 6 + slen;
+    size_t obj1_len = 6 + payload_len;
     size_t oto = 8 + obj0_len + obj1_len;
     size_t total = oto + 8 + 32;
     uint8_t *buf = malloc(total);
@@ -209,10 +209,16 @@ static uint8_t *build_shared_string_bplist(uint32_t nrefs, uint32_t slen, uint32
     *w++ = (nrefs >> 24) & 0xFF; *w++ = (nrefs >> 16) & 0xFF;
     *w++ = (nrefs >> 8) & 0xFF; *w++ = nrefs & 0xFF;
     memset(w, 0x01, nrefs); w += nrefs;
-    *w++ = 0x5F; *w++ = 0x12;
-    *w++ = (slen >> 24) & 0xFF; *w++ = (slen >> 16) & 0xFF;
-    *w++ = (slen >> 8) & 0xFF; *w++ = slen & 0xFF;
-    memset(w, 0x41, slen); w += slen;
+    *w++ = marker; *w++ = 0x12;
+    *w++ = (count >> 24) & 0xFF; *w++ = (count >> 16) & 0xFF;
+    *w++ = (count >> 8) & 0xFF; *w++ = count & 0xFF;
+    if (marker == 0x6F) {
+        /* UTF-16BE 'A' repeated */
+        uint32_t i;
+        for (i = 0; i < count; i++) { *w++ = 0x00; *w++ = 0x41; }
+    } else {
+        memset(w, 0x41, payload_len); w += payload_len;
+    }
     offs[0] = 8; offs[1] = (uint32_t)(8 + obj0_len);
     for (i = 0; i < 2; i++) {
         *w++ = (offs[i] >> 24) & 0xFF; *w++ = (offs[i] >> 16) & 0xFF;
@@ -224,28 +230,49 @@ static uint8_t *build_shared_string_bplist(uint32_t nrefs, uint32_t slen, uint32
     return buf;
 }
 
-static int test_shared_string_expansion(void)
+static int check_shared_payload(uint8_t marker, uint32_t nrefs, uint32_t count,
+                                uint32_t payload_len, plist_err_t expected,
+                                const char *label)
 {
     uint32_t len = 0;
     plist_t root = NULL;
     plist_err_t err;
     int ok = 1;
-    uint8_t *buf = build_shared_string_bplist(100, 1000, &len);
+    uint8_t *buf = build_shared_payload_bplist(marker, nrefs, count, payload_len, &len);
     if (!buf) return 0;
     err = plist_from_bin((const char *)buf, len, &root);
-    if (err != PLIST_ERR_SUCCESS || !root) {
-        fprintf(stderr, "shared_string small: expected success, got %d\n", err);
+    if (err != expected) {
+        fprintf(stderr, "%s: expected err %d, got %d\n", label, expected, err);
         ok = 0;
     }
-    plist_free(root); root = NULL; free(buf);
-    buf = build_shared_string_bplist(5000, 5000, &len);
-    if (!buf) return 0;
-    err = plist_from_bin((const char *)buf, len, &root);
-    if (err == PLIST_ERR_SUCCESS) {
-        fprintf(stderr, "shared_string expansion: expected failure\n");
+    if (expected == PLIST_ERR_SUCCESS && !root) {
+        fprintf(stderr, "%s: expected root node\n", label);
         ok = 0;
     }
-    plist_free(root); free(buf);
+    plist_free(root);
+    free(buf);
+    return ok;
+}
+
+static int test_shared_string_expansion(void)
+{
+    int ok = 1;
+    /* Moderate sharing stays valid for every payload type. */
+    ok &= check_shared_payload(0x5F, 100, 1000, 1000, PLIST_ERR_SUCCESS, "shared string small");
+    ok &= check_shared_payload(0x4F, 100, 1000, 1000, PLIST_ERR_SUCCESS, "shared data small");
+    ok &= check_shared_payload(0x6F, 100, 1000, 2000, PLIST_ERR_SUCCESS, "shared unicode small");
+    /* Quadratic expansion is rejected with PLIST_ERR_PARSE for each type. */
+    ok &= check_shared_payload(0x5F, 5000, 5000, 5000, PLIST_ERR_PARSE, "shared string expansion");
+    ok &= check_shared_payload(0x4F, 5000, 5000, 5000, PLIST_ERR_PARSE, "shared data expansion");
+    ok &= check_shared_payload(0x6F, 5000, 5000, 10000, PLIST_ERR_PARSE, "shared unicode expansion");
+    /*
+     * Boundary: a ~100KB file whose 100KB string is referenced 100 times
+     * copies ~10MB, within the budget (16x input + 16MB), and stays valid;
+     * 200 references (~20MB copied) exceed it and are rejected. This pins
+     * the intended trade-off for legitimately shared large objects.
+     */
+    ok &= check_shared_payload(0x5F, 100, 100000, 100000, PLIST_ERR_SUCCESS, "shared string boundary ok");
+    ok &= check_shared_payload(0x5F, 200, 100000, 100000, PLIST_ERR_PARSE, "shared string boundary over");
     return ok;
 }
 
