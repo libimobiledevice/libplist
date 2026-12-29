@@ -19,15 +19,6 @@ int64_t datetime_to_timestamp(PyObject* obj) {
     t.tm_year = PyDateTime_GET_YEAR(obj)-1900;
     return mktime(&t);
 }
-PyObject* timestamp_to_datetime(int64_t sec) {
-    time_t sec_tt = sec;
-    struct tm* t = gmtime(&sec_tt);
-    if(t){
-        PyDateTime_IMPORT;
-        return PyDateTime_FromDateAndTime(t->tm_year+1900, t->tm_mon+1, t->tm_mday, t->tm_hour, t->tm_min, t->tm_sec, 0);
-    }
-    return NULL;
-}
 int check_datetime(PyObject* ob) {
     if(ob){
         PyDateTime_IMPORT;

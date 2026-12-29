@@ -1,3 +1,4 @@
+import datetime
 cimport cpython
 cimport libc.stdlib
 from libc.stdint cimport *
@@ -515,7 +516,6 @@ cdef String String_factory(plist_t c_node, bint managed=True):
 
 cdef extern from "plist_util.h":
     int64_t datetime_to_timestamp(object obj)
-    object timestamp_to_datetime(int64_t sec)
     int check_datetime(object obj)
 
 cdef plist_t create_date_plist(value=None):
@@ -558,7 +558,7 @@ cdef class Date(Node):
     cpdef object get_value(self):
         cdef int64_t secs = 0
         plist_get_unix_date_val(self._c_node, &secs)
-        return timestamp_to_datetime(secs)
+        return datetime.datetime(1970, 1, 1) + datetime.timedelta(seconds=secs)
 
     cpdef set_value(self, object value):
         cdef int64_t secs = 0
