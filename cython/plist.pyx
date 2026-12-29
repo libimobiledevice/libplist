@@ -219,7 +219,10 @@ cdef class Integer(Node):
             return i >= other
 
     cpdef set_value(self, object value):
-        plist_set_uint_val(self._c_node, int(value))
+        if value <= INT64_MAX:
+            plist_set_int_val(self._c_node, int(value))
+        else:
+            plist_set_uint_val(self._c_node, int(value))
 
     cpdef get_value(self):
         cdef int64_t ivalue
@@ -855,6 +858,8 @@ cdef plist_t native_to_plist_t(object native):
     if isinstance(native, bool):
         return plist_new_bool(<bint>native)
     if isinstance(native, int):
+        if native <= INT64_MAX:
+            return plist_new_int(native)
         return plist_new_uint(native)
     if isinstance(native, float):
         return plist_new_real(native)
