@@ -126,6 +126,18 @@ int main(int argc, char** argv)
 	free(xml);
 	xml = NULL;
 
+	/* test 7: plist_new_uint() and plist_new_int() must agree below INT64_MAX */
+	plist_t uval = plist_new_uint(3000000000u);
+	plist_t ival = plist_new_int(3000000000LL);
+	if (!plist_compare_node_value(uval, ival)) {
+		printf("ERROR: plist_new_uint(3000000000) differs from plist_new_int(3000000000)\n");
+		err++;
+	} else {
+		printf("SUCCESS: plist_new_uint(3000000000) equals plist_new_int(3000000000)\n");
+	}
+	plist_free(uval);
+	plist_free(ival);
+
 	plist_free(iii);
 
 	return (err > 0) ? EXIT_FAILURE : EXIT_SUCCESS;

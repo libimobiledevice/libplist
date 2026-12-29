@@ -580,7 +580,7 @@ plist_t plist_new_uint(uint64_t val)
     }
     data->type = PLIST_INT;
     data->intval = val;
-    data->length = (val > INT_MAX) ? sizeof(uint64_t)*2 : sizeof(uint64_t);
+    data->length = (val > INT64_MAX) ? sizeof(uint64_t)*2 : sizeof(uint64_t);
     return plist_new_node_or_free(data);
 }
 
