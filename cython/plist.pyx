@@ -86,6 +86,9 @@ cdef extern from *:
 
     int plist_int_val_is_negative(plist_t node);
 
+# passed by the factories to skip the allocation done in __cinit__
+cdef object _NO_INIT = object()
+
 cdef class Node:
     def __cinit__(self, *args, **kwargs):
         self._c_managed = True
@@ -145,6 +148,8 @@ cdef class Node:
 
 cdef class Bool(Node):
     def __cinit__(self, object value=None, *args, **kwargs):
+        if value is _NO_INIT:
+            return
         if value is None:
             self._c_node = plist_new_bool(0)
         else:
@@ -181,13 +186,15 @@ cdef class Bool(Node):
         return bool(value)
 
 cdef Bool Bool_factory(plist_t c_node, bint managed=True):
-    cdef Bool instance = Bool.__new__(Bool)
+    cdef Bool instance = Bool.__new__(Bool, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
     return instance
 
 cdef class Integer(Node):
     def __cinit__(self, object value=None, *args, **kwargs):
+        if value is _NO_INIT:
+            return
         if value is None:
             self._c_node = plist_new_int(0)
         else:
@@ -241,13 +248,15 @@ cdef class Integer(Node):
         return plist_int_val_is_negative(self._c_node);
 
 cdef Integer Integer_factory(plist_t c_node, bint managed=True):
-    cdef Integer instance = Integer.__new__(Integer)
+    cdef Integer instance = Integer.__new__(Integer, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
     return instance
 
 cdef class Real(Node):
     def __cinit__(self, object value=None, *args, **kwargs):
+        if value is _NO_INIT:
+            return
         if value is None:
             self._c_node = plist_new_real(0.0)
         else:
@@ -287,13 +296,15 @@ cdef class Real(Node):
         return value
 
 cdef Real Real_factory(plist_t c_node, bint managed=True):
-    cdef Real instance = Real.__new__(Real)
+    cdef Real instance = Real.__new__(Real, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
     return instance
 
 cdef class Uid(Node):
     def __cinit__(self, object value=None, *args, **kwargs):
+        if value is _NO_INIT:
+            return
         if value is None:
             self._c_node = plist_new_uid(0)
         else:
@@ -334,13 +345,15 @@ cdef class Uid(Node):
         return value
 
 cdef Uid Uid_factory(plist_t c_node, bint managed=True):
-    cdef Uid instance = Uid.__new__(Uid)
+    cdef Uid instance = Uid.__new__(Uid, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
     return instance
 
 cdef class Null(Node):
     def __cinit__(self, object value=None, *args, **kwargs):
+        if value is _NO_INIT:
+            return
         self._c_node = plist_new_null()
 
     def __repr__(self):
@@ -348,7 +361,7 @@ cdef class Null(Node):
         return '<Null>'
 
 cdef Null Null_factory(plist_t c_node, bint managed=True):
-    cdef Null instance = Null.__new__(Null)
+    cdef Null instance = Null.__new__(Null, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
     return instance
@@ -357,6 +370,8 @@ from cpython cimport PY_MAJOR_VERSION
 
 cdef class Key(Node):
     def __cinit__(self, object value=None, *args, **kwargs):
+        if value is _NO_INIT:
+            return
         cdef:
             char* c_utf8_data = NULL
             bytes utf8_data
@@ -420,13 +435,15 @@ cdef class Key(Node):
             libc.stdlib.free(c_value)
 
 cdef Key Key_factory(plist_t c_node, bint managed=True):
-    cdef Key instance = Key.__new__(Key)
+    cdef Key instance = Key.__new__(Key, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
     return instance
 
 cdef class String(Node):
     def __cinit__(self, object value=None, *args, **kwargs):
+        if value is _NO_INIT:
+            return
         cdef:
             char* c_utf8_data = NULL
             bytes utf8_data
@@ -489,7 +506,7 @@ cdef class String(Node):
             libc.stdlib.free(c_value)
 
 cdef String String_factory(plist_t c_node, bint managed=True):
-    cdef String instance = String.__new__(String)
+    cdef String instance = String.__new__(String, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
     return instance
@@ -513,6 +530,8 @@ cdef plist_t create_date_plist(value=None):
 
 cdef class Date(Node):
     def __cinit__(self, object value=None, *args, **kwargs):
+        if value is _NO_INIT:
+            return
         self._c_node = create_date_plist(value)
 
     def __repr__(self):
@@ -552,13 +571,15 @@ cdef class Date(Node):
         plist_set_unix_date_val(self._c_node, secs)
 
 cdef Date Date_factory(plist_t c_node, bint managed=True):
-    cdef Date instance = Date.__new__(Date)
+    cdef Date instance = Date.__new__(Date, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
     return instance
 
 cdef class Data(Node):
     def __cinit__(self, object value=None, *args, **kwargs):
+        if value is _NO_INIT:
+            return
         if value is None:
             self._c_node = plist_new_data(NULL, 0)
         else:
@@ -600,7 +621,7 @@ cdef class Data(Node):
         plist_set_data_val(self._c_node, py_val, len(value))
 
 cdef Data Data_factory(plist_t c_node, bint managed=True):
-    cdef Data instance = Data.__new__(Data)
+    cdef Data instance = Data.__new__(Data, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
     return instance
@@ -640,6 +661,8 @@ cimport cpython
 
 cdef class Dict(Node):
     def __cinit__(self, object value=None, *args, **kwargs):
+        if value is _NO_INIT:
+            return
         self._c_node = create_dict_plist(value)
 
     def __init__(self, value=None, *args, **kwargs):
@@ -750,7 +773,7 @@ cdef class Dict(Node):
         plist_dict_remove_item(self._c_node, c_key)
 
 cdef Dict Dict_factory(plist_t c_node, bint managed=True):
-    cdef Dict instance = Dict.__new__(Dict)
+    cdef Dict instance = Dict.__new__(Dict, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
     instance._init()
@@ -769,6 +792,8 @@ cdef plist_t create_array_plist(object value=None):
 
 cdef class Array(Node):
     def __cinit__(self, object value=None, *args, **kwargs):
+        if value is _NO_INIT:
+            return
         self._c_node = create_array_plist(value)
 
     def __init__(self, value=None, *args, **kwargs):
@@ -855,7 +880,7 @@ cdef class Array(Node):
         self._array.append(n)
 
 cdef Array Array_factory(plist_t c_node, bint managed=True):
-    cdef Array instance = Array.__new__(Array)
+    cdef Array instance = Array.__new__(Array, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
     instance._init()
