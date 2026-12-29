@@ -1157,6 +1157,10 @@ static unsigned int plist_data_hash(const void* key, uint64_t seed)
         size = data->length;
         break;
     case PLIST_DATA:
+        // must match plist_data_compare(), which compares by content
+        buff = (char *) data->buff;
+        size = data->length;
+        break;
     case PLIST_ARRAY:
     case PLIST_DICT:
         //for these types only hash pointer

@@ -276,6 +276,51 @@ static int test_shared_string_expansion(void)
     return ok;
 }
 
+/*
+ * Equal data nodes must hash equally, otherwise a growing hash table can
+ * place them in different buckets and the writer fails to find the first
+ * one when writing the second.
+ */
+static int test_equal_data_nodes_written(void)
+{
+    const uint32_t count = 20000;
+    plist_t array = plist_new_array();
+    plist_t parsed = NULL;
+    char *bin = NULL;
+    uint32_t length = 0;
+    uint32_t i;
+    int ok = 1;
+
+    for (i = 0; i < count; i++) {
+        plist_array_append_item(array, plist_new_int(i));
+        plist_array_append_item(array, plist_new_data("abcd", 4));
+    }
+    if (plist_to_bin(array, &bin, &length) != PLIST_ERR_SUCCESS) {
+        fprintf(stderr, "equal data nodes: plist_to_bin failed\n");
+        ok = 0;
+    } else if (plist_from_bin(bin, length, &parsed) != PLIST_ERR_SUCCESS
+            || plist_array_get_size(parsed) != 2 * count) {
+        fprintf(stderr, "equal data nodes: round trip failed\n");
+        ok = 0;
+    } else {
+        for (i = 0; i < count; i++) {
+            char *val = NULL;
+            uint64_t len = 0;
+            plist_get_data_val(plist_array_get_item(parsed, 2 * i + 1), &val, &len);
+            if (len != 4 || memcmp(val, "abcd", 4) != 0) {
+                fprintf(stderr, "equal data nodes: wrong value at %u\n", i);
+                ok = 0;
+            }
+            plist_mem_free(val);
+            if (!ok) break;
+        }
+    }
+    plist_mem_free(bin);
+    plist_free(parsed);
+    plist_free(array);
+    return ok;
+}
+
 int main(void)
 {
     int ok = 1;
@@ -284,6 +329,7 @@ int main(void)
     ok &= test_dict_ref_size();
     ok &= test_data_beyond_object_area_is_rejected();
     ok &= test_shared_string_expansion();
+    ok &= test_equal_data_nodes_written();
 
     return ok ? 0 : 1;
 }
