@@ -1,3 +1,4 @@
+import calendar
 import datetime
 cimport cpython
 cimport libc.stdlib
@@ -515,7 +516,6 @@ cdef String String_factory(plist_t c_node, bint managed=True):
     return instance
 
 cdef extern from "plist_util.h":
-    int64_t datetime_to_timestamp(object obj)
     int check_datetime(object obj)
 
 cdef plist_t create_date_plist(value=None):
@@ -527,7 +527,7 @@ cdef plist_t create_date_plist(value=None):
     elif isinstance(value, float):
         node = plist_new_unix_date(int(value))
     elif check_datetime(value):
-        node = plist_new_unix_date(datetime_to_timestamp(value))
+        node = plist_new_unix_date(calendar.timegm(value.utctimetuple()))
     return node
 
 cdef class Date(Node):
@@ -567,7 +567,7 @@ cdef class Date(Node):
         elif isinstance(value, float):
             secs = int(value)
         elif check_datetime(value):
-            secs = datetime_to_timestamp(value)
+            secs = calendar.timegm(value.utctimetuple())
         else:
             raise ValueError("Expected int or datetime")
         plist_set_unix_date_val(self._c_node, secs)
