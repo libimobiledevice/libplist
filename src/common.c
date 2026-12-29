@@ -21,7 +21,74 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common.h"
+
+/* Get the decimal point of the current locale. This neither switches the
+ * locale nor uses localeconv(), so it is thread-safe. */
+static size_t get_decimal_point(char *point, size_t size)
+{
+    char buf[32];
+    int n = snprintf(buf, sizeof(buf), "%.1f", 1.0);
+    size_t len;
+    if (n < 3 || (size_t)n >= sizeof(buf)) {
+        len = 1;
+        point[0] = '.';
+    } else {
+        len = (size_t)n - 2;
+        if (len >= size) {
+            len = 1;
+            point[0] = '.';
+        } else {
+            memcpy(point, buf + 1, len);
+        }
+    }
+    point[len] = '\0';
+    return len;
+}
+
+/* strtod() that always uses '.' as decimal point, independent of the locale */
+double plist_strtod(const char *str, char **endptr)
+{
+    char point[16];
+    size_t plen = get_decimal_point(point, sizeof(point));
+    if (plen == 1 && point[0] == '.') {
+        return strtod(str, endptr);
+    }
+
+    size_t len = strlen(str);
+    /* the locale's decimal point is not valid in the input, cut off there */
+    const char *bad = strstr(str, point);
+    size_t cut = bad ? (size_t)(bad - str) : len;
+    char *copy = (char*)malloc(cut + plen + 1);
+    if (!copy) {
+        return strtod(str, endptr);
+    }
+    const char *dot = memchr(str, '.', cut);
+    size_t pos = dot ? (size_t)(dot - str) : cut;
+    memcpy(copy, str, pos);
+    size_t clen = pos;
+    if (dot) {
+        memcpy(copy + clen, point, plen);
+        clen += plen;
+        memcpy(copy + clen, str + pos + 1, cut - pos - 1);
+        clen += cut - pos - 1;
+    }
+    copy[clen] = '\0';
+
+    char *cend = NULL;
+    double val = strtod(copy, &cend);
+    if (endptr) {
+        size_t used = (size_t)(cend - copy);
+        if (dot && used > pos) {
+            used = (used >= pos + plen) ? used - plen + 1 : pos;
+        }
+        *endptr = (char*)str + used;
+    }
+    free(copy);
+    return val;
+}
 
 size_t dtostr(char *buf, size_t bufsize, double realval)
 {
@@ -33,26 +100,31 @@ size_t dtostr(char *buf, size_t bufsize, double realval)
     } else if (realval == 0.0f) {
         slen = snprintf(buf, bufsize, "0.0");
     } else {
-        slen = snprintf(buf, bufsize, "%.*g", 17, realval);
-        if (slen < 0) {
+        char tmp[64];
+        char point[16];
+        slen = snprintf(tmp, sizeof(tmp), "%.*g", 17, realval);
+        if (slen < 0 || (size_t)slen >= sizeof(tmp)) {
             return 0;
         }
-        if (!buf || bufsize == 0) {
-            return (size_t)slen;
-        }
         size_t len = (size_t)slen;
+        size_t plen = get_decimal_point(point, sizeof(point));
+        if (!(plen == 1 && point[0] == '.')) {
+            /* replace the locale's decimal point by '.' */
+            char *p = strstr(tmp, point);
+            if (p) {
+                *p = '.';
+                memmove(p + 1, p + plen, len - (size_t)(p - tmp) - plen + 1);
+                len -= plen - 1;
+            }
+        }
+        if (!buf || bufsize == 0) {
+            return len;
+        }
         if (len >= bufsize) {
             len = bufsize - 1;
         }
-        size_t i = 0;
-        for (i = 0; i < len; i++) {
-            if (buf[i] == ',') {
-                buf[i] = '.';
-                break;
-            } else if (buf[i] == '.') {
-                break;
-            }
-        }
+        memcpy(buf, tmp, len);
+        buf[len] = '\0';
         return len;
     }
     if (slen < 0) {

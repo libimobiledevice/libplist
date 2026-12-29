@@ -1358,7 +1358,7 @@ static plist_err_t node_from_xml(parse_ctx ctx, plist_t *plist)
                         if (special_real) {
                             endp = str_content + strlen(str_content);
                         } else {
-                            data->realval = strtod(str_content, &endp);
+                            data->realval = plist_strtod(str_content, &endp);
                         }
                         if (errno == ERANGE) {
                             PLIST_XML_ERR("Invalid range while parsing value for '%s' node\n", tag);

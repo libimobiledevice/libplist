@@ -624,7 +624,7 @@ static plist_t parse_primitive(const char* js, jsmntok_info_t* ti, int* index)
                     memcpy(tok, str_val, tok_len);
                     tok[tok_len] = '\0';
                     char* fend = NULL;
-                    double dval = strtod(tok, &fend);
+                    double dval = plist_strtod(tok, &fend);
                     if (fend == tok + tok_len && !isinf(dval) && !isnan(dval)) {
                         val = plist_new_real(dval);
                     } else {
