@@ -602,15 +602,35 @@ cdef Data Data_factory(plist_t c_node, bint managed=True):
     instance._c_node = c_node
     return instance
 
-cdef plist_t create_dict_plist(object value=None):
+cdef bytes dict_key_to_utf8(object key):
+    if isinstance(key, unicode):
+        return key.encode('utf-8')
+    if isinstance(key, bytes):
+        return key
+    raise TypeError("Dict keys must be str or bytes, got %s" % type(key))
+
+cdef object dict_key_to_py(object key):
+    if PY_MAJOR_VERSION >= 3 and isinstance(key, bytes):
+        return key.decode('utf-8')
+    return key
+
+cdef plist_t create_dict_plist(object value=None) except? NULL:
     cdef plist_t node = NULL
     cdef plist_t c_node = NULL
+    cdef bytes c_key
     node = plist_new_dict()
     if value is not None and isinstance(value, dict):
-        for key, item in value.items():
-            c_node = native_to_plist_t(item)
-            plist_dict_set_item(node, key, c_node)
-            c_node = NULL
+        try:
+            for key, item in value.items():
+                c_key = dict_key_to_utf8(key)
+                c_node = native_to_plist_t(item)
+                plist_dict_set_item(node, c_key, c_node)
+                c_node = NULL
+        except:
+            plist_free(node)
+            if c_node != NULL:
+                plist_free(c_node)
+            raise
     return node
 
 cimport cpython
@@ -707,21 +727,23 @@ cdef class Dict(Node):
         return self._map.itervalues()
 
     def __getitem__(self, key):
-        return self._map[key]
+        return self._map[dict_key_to_py(key)]
 
     def __setitem__(self, key, value):
         cdef Node n
+        cdef bytes c_key = dict_key_to_utf8(key)
         if isinstance(value, Node):
             n = value.copy()
         else:
             n = plist_t_to_node(native_to_plist_t(value), False)
 
-        plist_dict_set_item(self._c_node, key, n._c_node)
-        self._map[key] = n
+        plist_dict_set_item(self._c_node, c_key, n._c_node)
+        self._map[dict_key_to_py(key)] = n
 
     def __delitem__(self, key):
-        cpython.PyDict_DelItem(self._map, key)
-        plist_dict_remove_item(self._c_node, key.encode('utf-8'))
+        cdef bytes c_key = dict_key_to_utf8(key)
+        cpython.PyDict_DelItem(self._map, dict_key_to_py(key))
+        plist_dict_remove_item(self._c_node, c_key)
 
 cdef Dict Dict_factory(plist_t c_node, bint managed=True):
     cdef Dict instance = Dict.__new__(Dict)
@@ -844,17 +866,23 @@ cpdef object from_bin(bytes bin):
     plist_from_bin(bin, len(bin), &c_node)
     return plist_t_to_node(c_node)
 
-cdef plist_t native_to_plist_t(object native):
+cdef plist_t native_to_plist_t(object native) except? NULL:
     cdef plist_t c_node
     cdef plist_t child_c_node
     cdef int32_t secs = 0
     cdef int32_t usecs = 0
     cdef Node node
+    cdef bytes utf8_data
     if isinstance(native, Node):
         node = native
         return plist_copy(node._c_node)
-    if isinstance(native, basestring):
+    if isinstance(native, unicode):
+        utf8_data = native.encode('utf-8')
+        return plist_new_string(utf8_data)
+    if PY_MAJOR_VERSION < 3 and isinstance(native, str):
         return plist_new_string(native)
+    if isinstance(native, bytes):
+        return plist_new_data(native, len(native))
     if isinstance(native, bool):
         return plist_new_bool(<bint>native)
     if isinstance(native, int):
@@ -869,6 +897,7 @@ cdef plist_t native_to_plist_t(object native):
         return create_array_plist(native)
     if check_datetime(native):
         return create_date_plist(native)
+    raise TypeError("Cannot convert %s to a plist node" % type(native))
 
 cdef object plist_t_to_node(plist_t c_plist, bint managed=True):
     cdef plist_type t = plist_get_node_type(c_plist)
