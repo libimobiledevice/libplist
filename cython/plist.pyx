@@ -87,8 +87,11 @@ cdef extern from *:
     int plist_int_val_is_negative(plist_t node);
 
 cdef class Node:
-    def __init__(self, *args, **kwargs):
+    def __cinit__(self, *args, **kwargs):
         self._c_managed = True
+
+    def __init__(self, *args, **kwargs):
+        pass
 
     def __dealloc__(self):
         if self._c_node is not NULL and self._c_managed:
@@ -640,6 +643,7 @@ cdef class Dict(Node):
         self._c_node = create_dict_plist(value)
 
     def __init__(self, value=None, *args, **kwargs):
+        Node.__init__(self)
         self._init()
 
     cdef void _init(self):
@@ -768,6 +772,7 @@ cdef class Array(Node):
         self._c_node = create_array_plist(value)
 
     def __init__(self, value=None, *args, **kwargs):
+        Node.__init__(self)
         self._init()
 
     cdef void _init(self):
