@@ -443,7 +443,7 @@ static plist_t parse_string_node(const char **bnode, uint64_t size)
     }
     memcpy(data->strval, *bnode, size);
     data->strval[size] = '\0';
-    data->length = strlen(data->strval);
+    data->length = size;
 
     return bplist_node_new(data);
 }

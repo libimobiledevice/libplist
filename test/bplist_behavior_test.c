@@ -321,6 +321,82 @@ static int test_equal_data_nodes_written(void)
     return ok;
 }
 
+/*
+ * Equal strings with an embedded NUL must be compared by length, not with
+ * strcmp(), so their hashes agree with the comparison. Also check that
+ * binary parsing and copying keep the full string length.
+ */
+static int test_equal_strings_with_nul_written(void)
+{
+    const uint32_t count = 5000;
+    size_t cap = (size_t)count * 24 + 32;
+    char *json = (char*)malloc(cap);
+    char *p = json;
+    plist_t array = NULL;
+    plist_t parsed = NULL;
+    char *bin = NULL;
+    uint32_t length = 0;
+    uint32_t i;
+    int ok = 1;
+
+    if (!json) {
+        return 0;
+    }
+    *p++ = '[';
+    for (i = 0; i < count; i++) {
+        if (i) {
+            *p++ = ',';
+        }
+        p += sprintf(p, "\"a\\u0000X%u\"", i);
+    }
+    *p++ = ']';
+    *p = '\0';
+
+    if (plist_from_json(json, (uint32_t)strlen(json), &array) != PLIST_ERR_SUCCESS || !array) {
+        fprintf(stderr, "nul strings: plist_from_json failed\n");
+        ok = 0;
+    } else if (plist_to_bin(array, &bin, &length) != PLIST_ERR_SUCCESS || !bin) {
+        fprintf(stderr, "nul strings: plist_to_bin failed\n");
+        ok = 0;
+    } else if (plist_from_bin(bin, length, &parsed) != PLIST_ERR_SUCCESS
+            || plist_array_get_size(parsed) != count) {
+        fprintf(stderr, "nul strings: round trip failed\n");
+        ok = 0;
+    } else {
+        static const char expected[] = "a\0X0";
+        plist_t item = plist_array_get_item(parsed, 0);
+        plist_t copy = NULL;
+        char *val = NULL;
+        const char *str = NULL;
+        uint64_t len = 0;
+
+        str = plist_get_string_ptr(item, &len);
+        if (!str || len != sizeof(expected) - 1 || memcmp(str, expected, len) != 0) {
+            fprintf(stderr, "nul strings: wrong value after round trip\n");
+            ok = 0;
+        }
+        copy = plist_copy(item);
+        str = copy ? plist_get_string_ptr(copy, &len) : NULL;
+        if (!str || len != sizeof(expected) - 1 || memcmp(str, expected, len) != 0) {
+            fprintf(stderr, "nul strings: copy lost data\n");
+            ok = 0;
+        }
+        plist_free(copy);
+        plist_get_string_val(item, &val);
+        if (!val || strcmp(val, "a") != 0) {
+            fprintf(stderr, "nul strings: string value getter failed\n");
+            ok = 0;
+        }
+        plist_mem_free(val);
+    }
+
+    free(json);
+    plist_mem_free(bin);
+    plist_free(parsed);
+    plist_free(array);
+    return ok;
+}
+
 int main(void)
 {
     int ok = 1;
@@ -330,6 +406,7 @@ int main(void)
     ok &= test_data_beyond_object_area_is_rejected();
     ok &= test_shared_string_expansion();
     ok &= test_equal_data_nodes_written();
+    ok &= test_equal_strings_with_nul_written();
 
     return ok ? 0 : 1;
 }

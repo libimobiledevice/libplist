@@ -389,13 +389,13 @@ static int dict_key_compare(const void* a, const void* b)
 {
     plist_data_t data_a = (plist_data_t)a;
     plist_data_t data_b = (plist_data_t)b;
-    if (data_a->strval == NULL || data_b->strval == NULL) {
-        return FALSE;
-    }
     if (data_a->length != data_b->length) {
         return FALSE;
     }
-    return (strcmp(data_a->strval, data_b->strval) == 0) ? TRUE : FALSE;
+    if (data_a->strval == NULL || data_b->strval == NULL) {
+        return data_a->strval == data_b->strval;
+    }
+    return (memcmp(data_a->strval, data_b->strval, data_a->length) == 0) ? TRUE : FALSE;
 }
 
 static void _plist_free_data(plist_data_t data)
@@ -727,14 +727,19 @@ static int plist_copy_node_shallow(node_t node, plist_t *out_newnode, plist_data
         case PLIST_KEY:
         case PLIST_STRING:
             if (data->strval) {
-                size_t n = strlen(data->strval);
-                newdata->strval = (char*)malloc(n+1);
+                uint64_t n = data->length;
+                if (n > (uint64_t)SIZE_MAX - 1) {
+                    plist_free_data(newdata);
+                    return NODE_ERR_NO_MEM;
+                }
+                newdata->strval = (char*)malloc((size_t)n + 1);
                 if (!newdata->strval) {
                     plist_free_data(newdata);
                     return NODE_ERR_NO_MEM;
                 }
-                memcpy(newdata->strval, data->strval, n+1);
-                newdata->length = (uint64_t)n;
+                memcpy(newdata->strval, data->strval, (size_t)n);
+                newdata->strval[(size_t)n] = '\0';
+                newdata->length = n;
             } else {
                 newdata->strval = NULL;
                 newdata->length = 0;
@@ -1775,7 +1780,7 @@ void plist_get_key_val(plist_t node, char **val)
     plist_get_type_and_value(node, &type, (void *) val, &length);
     if (!*val)
         return;
-    assert(length == strlen(*val));
+    assert(strlen(*val) <= length);
 }
 
 void plist_get_string_val(plist_t node, char **val)
@@ -1789,7 +1794,7 @@ void plist_get_string_val(plist_t node, char **val)
     plist_get_type_and_value(node, &type, (void *) val, &length);
     if (!*val)
         return;
-    assert(length == strlen(*val));
+    assert(strlen(*val) <= length);
 }
 
 const char* plist_get_string_ptr(plist_t node, uint64_t* length)
@@ -1961,10 +1966,15 @@ int plist_data_compare(const void *a, const void *b)
             && val_a->intval == val_b->intval;	// it is a union so this is sufficient
 
     case PLIST_KEY:
-    case PLIST_STRING:
+    case PLIST_STRING: {
+        if (val_a->length != val_b->length)
+            return FALSE;
+        if (val_a->length == 0)
+            return TRUE;
         if (!val_a->strval || !val_b->strval)
             return val_a->strval == val_b->strval;
-        return strcmp(val_a->strval, val_b->strval) == 0;
+        return memcmp(val_a->strval, val_b->strval, (size_t)val_a->length) == 0;
+    }
 
     case PLIST_DATA: {
         if (val_a->length != val_b->length)
