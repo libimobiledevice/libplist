@@ -32,7 +32,7 @@ cdef class Key(Node):
 
 cdef class Real(Node):
     cpdef set_value(self, object value)
-    cpdef float get_value(self)
+    cpdef double get_value(self)
 
 cdef class String(Node):
     cpdef set_value(self, object value)

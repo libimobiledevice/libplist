@@ -204,7 +204,7 @@ cdef class Integer(Node):
         return float(v)
 
     def __richcmp__(self, other, op):
-        cdef int i = self.get_value()
+        i = self.get_value()
         if op == 0:
             return i < other
         if op == 1:
@@ -258,7 +258,7 @@ cdef class Real(Node):
         return int(self.get_value())
 
     def __richcmp__(self, other, op):
-        cdef float f = self.get_value()
+        cdef double f = self.get_value()
         if op == 0:
             return f < other
         if op == 1:
@@ -275,7 +275,7 @@ cdef class Real(Node):
     cpdef set_value(self, object value):
         plist_set_real_val(self._c_node, float(value))
 
-    cpdef float get_value(self):
+    cpdef double get_value(self):
         cdef double value
         plist_get_real_val(self._c_node, &value)
         return value
@@ -305,7 +305,7 @@ cdef class Uid(Node):
         return float(v)
 
     def __richcmp__(self, other, op):
-        cdef int i = self.get_value()
+        cdef uint64_t i = self.get_value()
         if op == 0:
             return i < other
         if op == 1:
