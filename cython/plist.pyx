@@ -899,14 +899,14 @@ FMT_XML = 1
 FMT_BINARY = 2
 
 cpdef object load(fp, fmt=None, use_builtin_types=True, dict_type=dict):
-    is_binary = fp.read(6) == 'bplist'
+    is_binary = fp.read(6) == b'bplist'
     fp.seek(0)
 
     cdef object cb = None
 
     if not fmt:
         if is_binary:
-            if 'b' not in fp.mode:
+            if 'b' not in getattr(fp, 'mode', 'b'):
                 raise IOError('File handle must be opened in binary (b) mode to read binary property lists')
             cb = from_bin
         else:
@@ -927,7 +927,7 @@ cpdef object load(fp, fmt=None, use_builtin_types=True, dict_type=dict):
     return cb(fp.read())
 
 cpdef object loads(data, fmt=None, use_builtin_types=True, dict_type=dict):
-    is_binary = data[0:6] == 'bplist'
+    is_binary = data[0:6] == b'bplist'
 
     cdef object cb = None
 
