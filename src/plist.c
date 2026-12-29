@@ -318,10 +318,12 @@ plist_err_t plist_read_from_file(const char *filename, plist_t *plist, plist_for
     struct stat fst;
     fstat(fileno(f), &fst);
     if ((uint64_t)fst.st_size > UINT32_MAX) {
+        fclose(f);
         return PLIST_ERR_NO_MEM;
     }
     uint32_t total = (uint32_t)fst.st_size;
     if (total == 0) {
+        fclose(f);
         return PLIST_ERR_PARSE;
     }
     char *buf = (char*)malloc(total);
