@@ -8,6 +8,10 @@ cdef extern from "plist/plist.h":
 cdef class Node:
     cdef plist_t _c_node
     cdef bint _c_managed
+    cdef Node _owner
+    cdef object _registry
+    cdef object __weakref__
+    cdef Node _root(self)
     cpdef object __deepcopy__(self, memo=*)
     cpdef unicode to_xml(self)
     cpdef bytes to_bin(self)
@@ -47,8 +51,6 @@ cdef class Data(Node):
     cpdef bytes get_value(self)
 
 cdef class Dict(Node):
-    cdef dict _map
-    cdef void _init(self)
     cpdef set_value(self, dict value)
     cpdef dict get_value(self)
     cpdef bint has_key(self, key)
@@ -61,8 +63,7 @@ cdef class Dict(Node):
     cpdef object itervalues(self)
 
 cdef class Array(Node):
-    cdef list _array
-    cdef void _init(self)
+    cdef uint32_t _index(self, object index) except? 0xFFFFFFFF
     cpdef set_value(self, value)
     cpdef list get_value(self)
     cpdef append(self, object item)

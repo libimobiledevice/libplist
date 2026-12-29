@@ -61,6 +61,7 @@ cdef extern from *:
     void plist_dict_insert_item(plist_t node, char* key, plist_t item)
     void plist_dict_remove_item(plist_t node, char* key)
 
+    void plist_dict_get_item_key(plist_t node, char **key)
     void plist_dict_new_iter(plist_t node, plist_dict_iter *iter)
     void plist_dict_next_item(plist_t node, plist_dict_iter iter, char **key, plist_t *val)
 
@@ -134,14 +135,15 @@ cdef class Node:
 
     property parent:
         def __get__(self):
-            cdef plist_t c_parent = NULL
-            cdef Node node
-
-            c_parent = plist_get_parent(self._c_node)
+            cdef plist_t c_parent = plist_get_parent(self._c_node)
             if c_parent == NULL:
                 return None
+            return wrap_child(self._root(), c_parent)
 
-            return plist_t_to_node(c_parent)
+    cdef Node _root(self):
+        if self._owner is not None:
+            return self._owner
+        return self
 
     def __str__(self):
         return str(self.get_value())
@@ -658,42 +660,97 @@ cdef plist_t create_dict_plist(object value=None) except? NULL:
     return node
 
 cimport cpython
+import weakref
+
+cdef Node wrap_child(Node root, plist_t c_node):
+    # Wrappers for nodes inside a tree do not own their node. They keep the
+    # root alive and are tracked in the root's registry so they can be
+    # detached when their node is removed from the tree.
+    cdef Node wrapper
+    if root._registry is None:
+        root._registry = weakref.WeakValueDictionary()
+        root._registry[<size_t>root._c_node] = root
+    wrapper = root._registry.get(<size_t>c_node)
+    if wrapper is None:
+        wrapper = plist_t_to_node(c_node, False)
+        wrapper._owner = root
+        root._registry[<size_t>c_node] = wrapper
+    return wrapper
+
+cdef list node_path(plist_t node, plist_t ancestor):
+    # steps (array index or dict key) leading from ancestor down to node
+    cdef list path = []
+    cdef plist_t parent
+    cdef char* key = NULL
+    while node != ancestor:
+        parent = plist_get_parent(node)
+        if plist_get_node_type(parent) == PLIST_ARRAY:
+            path.append(plist_array_get_item_index(node))
+        else:
+            plist_dict_get_item_key(node, &key)
+            path.append(<bytes>key)
+            libc.stdlib.free(key)
+            key = NULL
+        node = parent
+    path.reverse()
+    return path
+
+cdef plist_t follow_path(plist_t node, list path):
+    for step in path:
+        if isinstance(step, int):
+            node = plist_array_get_item(node, step)
+        else:
+            node = plist_dict_get_item(node, step)
+    return node
+
+cdef void detach_wrappers(Node root, plist_t victim) except *:
+    # Called before victim is freed or replaced. Wrappers of victim and of
+    # anything below it get a private copy of their subtree, so they stay
+    # valid as standalone nodes instead of dangling.
+    cdef Node holder = None
+    cdef Node w
+    cdef plist_t c_node
+    cdef plist_t p
+    cdef plist_t c_copy
+    cdef list affected = []
+    if root._registry is None:
+        return
+    for ptr, w in list(root._registry.items()):
+        c_node = <plist_t><size_t>ptr
+        p = c_node
+        while p != NULL:
+            if p == victim:
+                affected.append((w, node_path(c_node, victim)))
+                break
+            p = plist_get_parent(p)
+    if not affected:
+        return
+    c_copy = plist_copy(victim)
+    for w, path in affected:
+        if not path:
+            holder = w
+    if holder is None:
+        holder = plist_t_to_node(c_copy, True)
+    else:
+        holder._c_node = c_copy
+        holder._c_managed = True
+        holder._owner = None
+    holder._registry = weakref.WeakValueDictionary()
+    holder._registry[<size_t>c_copy] = holder
+    for w, path in affected:
+        if w is holder:
+            continue
+        del root._registry[<size_t>w._c_node]
+        w._c_node = follow_path(c_copy, path)
+        w._owner = holder
+        holder._registry[<size_t>w._c_node] = w
+    root._registry.pop(<size_t>victim, None)
 
 cdef class Dict(Node):
     def __cinit__(self, object value=None, *args, **kwargs):
         if value is _NO_INIT:
             return
         self._c_node = create_dict_plist(value)
-
-    def __init__(self, value=None, *args, **kwargs):
-        Node.__init__(self)
-        self._init()
-
-    cdef void _init(self):
-        cdef plist_dict_iter it = NULL
-        cdef char* key = NULL
-        cdef plist_t subnode = NULL
-
-        self._map = cpython.PyDict_New()
-
-        plist_dict_new_iter(self._c_node, &it);
-        plist_dict_next_item(self._c_node, it, &key, &subnode);
-
-        while subnode is not NULL:
-            py_key = key
-
-            if PY_MAJOR_VERSION >= 3:
-                py_key = py_key.decode('utf-8')
-
-            cpython.PyDict_SetItem(self._map, py_key, plist_t_to_node(subnode, False))
-            subnode = NULL
-            libc.stdlib.free(key)
-            key = NULL
-            plist_dict_next_item(self._c_node, it, &key, &subnode);
-        libc.stdlib.free(it)
-
-    def __dealloc__(self):
-        self._map = None
 
     def __richcmp__(self, other, op):
         cdef dict d = self.get_value()
@@ -711,72 +768,113 @@ cdef class Dict(Node):
             return d >= other
 
     def __len__(self):
-        return cpython.PyDict_Size(self._map)
+        return plist_dict_get_size(self._c_node)
 
     def __repr__(self):
-        return '<Dict: %s>' % self._map
+        return '<Dict: %s>' % dict(self.items())
 
     cpdef dict get_value(self):
         return dict([(key, value.get_value()) for key, value in self.items()])
 
     cpdef set_value(self, dict value):
-        plist_free(self._c_node)
-        self._map = {}
-        self._c_node = NULL
-        self._c_node = create_dict_plist(value)
-        self._init()
+        # build the new content first so a failure leaves the dict untouched,
+        # then replace the items in place since this node may be nested
+        cdef plist_t new_node = create_dict_plist(value)
+        cdef plist_dict_iter it = NULL
+        cdef char* key = NULL
+        cdef plist_t subnode = NULL
+        try:
+            self.clear()
+            plist_dict_new_iter(new_node, &it)
+            plist_dict_next_item(new_node, it, &key, &subnode)
+            while subnode is not NULL:
+                plist_dict_set_item(self._c_node, key, plist_copy(subnode))
+                subnode = NULL
+                libc.stdlib.free(key)
+                key = NULL
+                plist_dict_next_item(new_node, it, &key, &subnode)
+        finally:
+            libc.stdlib.free(it)
+            plist_free(new_node)
+
+    def clear(self):
+        for key in self.keys():
+            del self[key]
 
     def __iter__(self):
-        return self._map.__iter__()
+        return iter(self.keys())
+
+    def __contains__(self, key):
+        return self.has_key(key)
 
     cpdef bint has_key(self, key):
-        return self._map.has_key(key)
+        return plist_dict_get_item(self._c_node, dict_key_to_utf8(key)) != NULL
 
     cpdef object get(self, key, default=None):
-        return self._map.get(key, default)
+        cdef plist_t c_item = plist_dict_get_item(self._c_node, dict_key_to_utf8(key))
+        if c_item == NULL:
+            return default
+        return wrap_child(self._root(), c_item)
 
     cpdef list keys(self):
-        return cpython.PyDict_Keys(self._map)
+        cdef plist_dict_iter it = NULL
+        cdef char* key = NULL
+        cdef plist_t subnode = NULL
+        cdef list result = []
+
+        plist_dict_new_iter(self._c_node, &it)
+        plist_dict_next_item(self._c_node, it, &key, &subnode)
+        while subnode is not NULL:
+            result.append(dict_key_to_py(<bytes>key))
+            subnode = NULL
+            libc.stdlib.free(key)
+            key = NULL
+            plist_dict_next_item(self._c_node, it, &key, &subnode)
+        libc.stdlib.free(it)
+        return result
 
     cpdef object iterkeys(self):
-        return self._map.iterkeys()
+        return iter(self.keys())
 
     cpdef list items(self):
-        return cpython.PyDict_Items(self._map)
+        return [(key, self[key]) for key in self.keys()]
 
     cpdef object iteritems(self):
-        return self._map.iteritems()
+        return iter(self.items())
 
     cpdef list values(self):
-        return cpython.PyDict_Values(self._map)
+        return [self[key] for key in self.keys()]
 
     cpdef object itervalues(self):
-        return self._map.itervalues()
+        return iter(self.values())
 
     def __getitem__(self, key):
-        return self._map[dict_key_to_py(key)]
+        cdef plist_t c_item = plist_dict_get_item(self._c_node, dict_key_to_utf8(key))
+        if c_item == NULL:
+            raise KeyError(key)
+        return wrap_child(self._root(), c_item)
 
     def __setitem__(self, key, value):
-        cdef Node n
         cdef bytes c_key = dict_key_to_utf8(key)
-        if isinstance(value, Node):
-            n = value.copy()
-        else:
-            n = plist_t_to_node(native_to_plist_t(value), False)
-
-        plist_dict_set_item(self._c_node, c_key, n._c_node)
-        self._map[dict_key_to_py(key)] = n
+        # the tree stores its own copy, so the value may come from anywhere
+        cdef plist_t new_item = native_to_plist_t(value)
+        cdef plist_t old_item = plist_dict_get_item(self._c_node, c_key)
+        if old_item != NULL:
+            detach_wrappers(self._root(), old_item)
+        plist_dict_set_item(self._c_node, c_key, new_item)
 
     def __delitem__(self, key):
         cdef bytes c_key = dict_key_to_utf8(key)
-        cpython.PyDict_DelItem(self._map, dict_key_to_py(key))
+        cdef plist_t old_item = plist_dict_get_item(self._c_node, c_key)
+        if old_item == NULL:
+            raise KeyError(key)
+        detach_wrappers(self._root(), old_item)
         plist_dict_remove_item(self._c_node, c_key)
 
 cdef Dict Dict_factory(plist_t c_node, bint managed=True):
     cdef Dict instance = Dict.__new__(Dict, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
-    instance._init()
     return instance
 
 cdef plist_t create_array_plist(object value=None):
@@ -796,19 +894,6 @@ cdef class Array(Node):
             return
         self._c_node = create_array_plist(value)
 
-    def __init__(self, value=None, *args, **kwargs):
-        Node.__init__(self)
-        self._init()
-
-    cdef void _init(self):
-        self._array = []
-        cdef uint32_t size = plist_array_get_size(self._c_node)
-        cdef plist_t subnode = NULL
-
-        for i in range(size):
-            subnode = plist_array_get_item(self._c_node, i)
-            self._array.append(plist_t_to_node(subnode, False))
-
     def __richcmp__(self, other, op):
         cdef list l = self.get_value()
         if op == 0:
@@ -825,65 +910,73 @@ cdef class Array(Node):
             return l >= other
 
     def __len__(self):
-        return len(self._array)
+        return plist_array_get_size(self._c_node)
 
     def __repr__(self):
-        return '<Array: %s>' % self._array
+        return '<Array: %s>' % list(self)
 
     cpdef list get_value(self):
         return [i.get_value() for i in self]
 
     cpdef set_value(self, object value):
-        self._array = []
-        plist_free(self._c_node)
-        self._c_node = NULL
-        self._c_node = create_array_plist(value)
-        self._init()
+        # build the new content first so a failure leaves the array untouched,
+        # then replace the items in place since this node may be nested
+        cdef plist_t new_node = create_array_plist(value)
+        cdef uint32_t i
+        try:
+            self.clear()
+            for i in range(plist_array_get_size(new_node)):
+                plist_array_append_item(self._c_node, plist_copy(plist_array_get_item(new_node, i)))
+        finally:
+            plist_free(new_node)
+
+    def clear(self):
+        while len(self) > 0:
+            del self[len(self) - 1]
 
     def __iter__(self):
-        return self._array.__iter__()
+        cdef uint32_t i = 0
+        while i < plist_array_get_size(self._c_node):
+            yield wrap_child(self._root(), plist_array_get_item(self._c_node, i))
+            i += 1
+
+    cdef uint32_t _index(self, object index) except? 0xFFFFFFFF:
+        cdef Py_ssize_t i = index
+        cdef Py_ssize_t size = plist_array_get_size(self._c_node)
+        if i < 0:
+            i += size
+        if i < 0 or i >= size:
+            raise IndexError('Array index out of range')
+        return <uint32_t>i
 
     def __getitem__(self, index):
-        value = self._array[index]
-        if isinstance(value, list):
-            return [item.copy() for item in value]
-        return value.copy()
+        cdef Node root = self._root()
+        cdef uint32_t i
+        if isinstance(index, slice):
+            return [wrap_child(root, plist_array_get_item(self._c_node, j))
+                    for j in range(*index.indices(len(self)))]
+        i = self._index(index)
+        return wrap_child(root, plist_array_get_item(self._c_node, i))
 
     def __setitem__(self, index, value):
-        cdef Node n
-        if isinstance(value, Node):
-            n = value.copy()
-        else:
-            n = plist_t_to_node(native_to_plist_t(value), False)
-
-        if index < 0:
-            index = len(self) + index
-
-        plist_array_set_item(self._c_node, n._c_node, index)
-        self._array[index] = n
+        cdef uint32_t i = self._index(index)
+        # the tree stores its own copy, so the value may come from anywhere
+        cdef plist_t new_item = native_to_plist_t(value)
+        detach_wrappers(self._root(), plist_array_get_item(self._c_node, i))
+        plist_array_set_item(self._c_node, new_item, i)
 
     def __delitem__(self, index):
-        if index < 0:
-            index = len(self) + index
-        del self._array[index]
-        plist_array_remove_item(self._c_node, index)
+        cdef uint32_t i = self._index(index)
+        detach_wrappers(self._root(), plist_array_get_item(self._c_node, i))
+        plist_array_remove_item(self._c_node, i)
 
     cpdef append(self, object item):
-        cdef Node n
-
-        if isinstance(item, Node):
-            n = item.copy()
-        else:
-            n = plist_t_to_node(native_to_plist_t(item), False)
-
-        plist_array_append_item(self._c_node, n._c_node)
-        self._array.append(n)
+        plist_array_append_item(self._c_node, native_to_plist_t(item))
 
 cdef Array Array_factory(plist_t c_node, bint managed=True):
     cdef Array instance = Array.__new__(Array, _NO_INIT)
     instance._c_managed = managed
     instance._c_node = c_node
-    instance._init()
     return instance
 
 cpdef object from_xml(xml):
