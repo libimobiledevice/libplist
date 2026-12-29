@@ -2064,7 +2064,23 @@ void plist_set_key_val(plist_t node, const char *val)
     if (item) {
         return;
     }
-    plist_set_element_val(node, PLIST_KEY, val, strlen(val));
+    /* The key lookup cache of the parent dict is keyed by the contents of
+       this key node, so its entry has to be removed before they change and
+       re-added afterwards, the same way plist_dict_set_item() keeps it. */
+    hashtable_t *ht = NULL;
+    plist_t value = NULL;
+    if (PLIST_IS_KEY(node) && PLIST_IS_DICT(parent)) {
+        ht = (hashtable_t*)((plist_data_t)((node_t)parent)->data)->hashtable;
+        value = (plist_t)node_next_sibling((node_t)node);
+    }
+    if (ht) {
+        hash_table_remove(ht, (plist_data_t)((node_t)node)->data);
+    }
+    plist_err_t err = plist_set_element_val(node, PLIST_KEY, val, strlen(val));
+    if (ht && (err != PLIST_ERR_SUCCESS || !value
+               || hash_table_insert(ht, (plist_data_t)((node_t)node)->data, value) < 0)) {
+        plist_dict_drop_cache(parent);
+    }
 }
 
 void plist_set_string_val(plist_t node, const char *val)

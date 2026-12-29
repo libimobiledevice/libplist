@@ -20,6 +20,7 @@ noinst_PROGRAMS = \
 	integer_set_test \
 	date_val_test \
 	locale_real_test \
+	dict_key_rename_test \
 	unicode_escape_test \
 	json_integer_test \
 	plist_btest \
@@ -66,6 +67,9 @@ date_val_test_LDADD = $(top_builddir)/src/libplist-2.0.la
 locale_real_test_SOURCES = locale_real.c
 locale_real_test_LDADD = $(top_builddir)/src/libplist-2.0.la
 
+dict_key_rename_test_SOURCES = dict_key_rename.c
+dict_key_rename_test_LDADD = $(top_builddir)/src/libplist-2.0.la
+
 unicode_escape_test_SOURCES = unicode_escape.c
 unicode_escape_test_LDADD = $(top_builddir)/src/libplist-2.0.la
 
@@ -90,6 +94,7 @@ bplist_behavior_test_LDADD = $(top_builddir)/src/libplist-2.0.la
 TESTS = \
 	date_val.test \
 	locale_real.test \
+	dict_key_rename.test \
 	empty.test \
 	small.test \
 	medium.test \
