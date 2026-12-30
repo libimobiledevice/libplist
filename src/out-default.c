@@ -319,14 +319,14 @@ static plist_err_t _node_estimate_size(node_t node, uint64_t *size, uint32_t dep
         switch (data->type) {
         case PLIST_DICT:
             *size += 2; // '{' and '}'
-            *size += n_children-1; // number of ':' and ','
+            *size += (n_children > 0) ? n_children-1 : 0; // number of ':' and ','
             *size += n_children; // number of '\n' and extra space
             *size += (uint64_t)n_children * (depth+indent+1); // indent for every 2nd child
             *size += indent+1; // additional '\n'
             break;
         case PLIST_ARRAY:
             *size += 2; // '[' and ']'
-            *size += n_children-1; // number of ','
+            *size += (n_children > 0) ? n_children-1 : 0; // number of ','
             *size += n_children; // number of '\n'
             *size += (uint64_t)n_children * ((depth+indent+1)<<1); // indent for every child
             *size += indent+1; // additional '\n'
