@@ -443,7 +443,7 @@ static plist_t parse_string_node(const char **bnode, uint64_t size)
     }
     memcpy(data->strval, *bnode, size);
     data->strval[size] = '\0';
-    data->length = strlen(data->strval);
+    data->length = size;
 
     return bplist_node_new(data);
 }
@@ -626,6 +626,8 @@ static plist_t parse_dict_node(struct bplist_data *bplist, const char** bnode, u
             plist_free(node);
             return NULL;
         }
+        /* keys are looked up as C strings, so ignore anything after a NUL byte */
+        plist_get_data(key)->length = strlen(plist_get_data(key)->strval);
 
         /* process value node */
         plist_t val = parse_bin_node_at_index(bplist, index2);
