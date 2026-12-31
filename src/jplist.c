@@ -545,6 +545,9 @@ static uint64_t parse_decimal(const char* str, const char* str_end, char** endp,
     *overflow = 0;
     *endp = (char*)str;
 
+    if (str >= str_end) {
+        return 0;
+    }
     if (str[0] == '-') {
         *is_neg = 1;
         (*endp)++;
@@ -610,6 +613,13 @@ static int parse_real_token(const char* str, const char* str_end, double* out)
         }
     }
     if (p < str_end && (*p == 'e' || *p == 'E')) {
+        const char* exp_digits = p + 1;
+        if (exp_digits < str_end && (*exp_digits == '-' || *exp_digits == '+')) {
+            exp_digits++;
+        }
+        if (exp_digits >= str_end || !isdigit((unsigned char)*exp_digits)) {
+            return -1;
+        }
         int exp_neg = 0;
         int exp_overflow = 0;
         char* exp_end = (char*)p;

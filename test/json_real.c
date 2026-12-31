@@ -48,6 +48,29 @@ static void expect_error(const char* json)
     plist_free(root);
 }
 
+/* like expect_error, but the input sits in an exactly sized heap buffer
+ * with no NUL terminator, so a read past the end is caught under ASan */
+static void expect_error_exact(const char* json)
+{
+    size_t len = strlen(json);
+    char* buf = (char*)malloc(len);
+    plist_t root = NULL;
+    plist_err_t err;
+    if (!buf) {
+        fprintf(stderr, "%s: out of memory\n", json);
+        failures++;
+        return;
+    }
+    memcpy(buf, json, len);
+    err = plist_from_json(buf, (uint32_t)len, &root);
+    if (err == PLIST_ERR_SUCCESS) {
+        fprintf(stderr, "%s: expected error, parsed successfully\n", json);
+        failures++;
+    }
+    plist_free(root);
+    free(buf);
+}
+
 /* write a real with plist_to_json and read it back */
 static void expect_roundtrip(double value)
 {
@@ -98,6 +121,12 @@ int main(int argc, char** argv)
     expect_real("1.7976931348623157e308", 0x1.fffffffffffffp+1023);
     expect_real("1e2", 100.0);
     expect_real("1.5e-3", 0.0015);
+
+    /* truncated exponents are rejected, not read past the end of input */
+    expect_error_exact("1.1e");
+    expect_error_exact("1.1e+");
+    expect_error_exact("1.1e-");
+    expect_error_exact("1e");
 
     /* out of range */
     expect_real("1e-400", 0.0);
