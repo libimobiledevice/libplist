@@ -142,7 +142,7 @@ TESTS = \
 	json-invalid-types.test \
 	json-int64-min-max.test \
 	json-integer.test \
-	json-real.test \
+	json_real_test \
 	ostep1.test \
 	ostep2.test \
 	ostep-strings.test \
