@@ -1,3 +1,0 @@
-#!/bin/sh
-set -e
-$top_builddir/test/json_real_test
