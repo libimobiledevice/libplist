@@ -114,6 +114,12 @@ static const char allowed_unquoted_chars[256] = {
 static int str_needs_quotes(const char* str, size_t len)
 {
     size_t i;
+
+    /* An empty string has no character that forces quotes, but written bare it
+     * becomes `key = ;` or `( )`, which cannot be parsed back. */
+    if (len == 0) {
+        return 1;
+    }
     for (i = 0; i < len; i++) {
         if (!allowed_unquoted_chars[(unsigned char)str[i]]) {
             return 1;
