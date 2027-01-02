@@ -23,6 +23,7 @@ noinst_PROGRAMS = \
 	dict_key_rename_test \
 	unicode_escape_test \
 	json_integer_test \
+	ostep_empty_string_test \
 	json_real_test \
 	plist_btest \
 	plist_jtest \
@@ -76,6 +77,9 @@ unicode_escape_test_LDADD = $(top_builddir)/src/libplist-2.0.la
 
 json_integer_test_SOURCES = json_integer.c
 json_integer_test_LDADD = $(top_builddir)/src/libplist-2.0.la
+
+ostep_empty_string_test_SOURCES = ostep_empty_string.c
+ostep_empty_string_test_LDADD = $(top_builddir)/src/libplist-2.0.la
 
 json_real_test_SOURCES = json_real.c
 json_real_test_LDADD = $(top_builddir)/src/libplist-2.0.la
@@ -147,6 +151,7 @@ TESTS = \
 	json-invalid-types.test \
 	json-int64-min-max.test \
 	json-integer.test \
+	ostep-empty-string.test \
 	json-real.test \
 	ostep1.test \
 	ostep2.test \
