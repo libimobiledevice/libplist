@@ -1399,15 +1399,26 @@ static uint16_t *plist_utf8_to_utf16be(const unsigned char *unistr, size_t size,
     return outbuf;
 }
 
-static void write_unicode(bytearray_t * bplist, char *val, size_t size)
+static plist_err_t write_unicode(bytearray_t * bplist, char *val, size_t size)
 {
     size_t items_read = 0;
     size_t items_written = 0;
     uint16_t *unicodestr = NULL;
 
     unicodestr = plist_utf8_to_utf16be((const unsigned char *)val, size, &items_read, &items_written);
+    if (!unicodestr) {
+        return PLIST_ERR_NO_MEM;
+    }
+    if (items_read != size) {
+        /* Invalid UTF-8 must not be silently truncated: two distinct
+         * strings or dictionary keys could collapse to the same value
+         * in the written binary plist. */
+        free(unicodestr);
+        return PLIST_ERR_FORMAT;
+    }
     write_raw_data(bplist, BPLIST_UNICODE, (uint8_t*)unicodestr, items_written);
     free(unicodestr);
+    return PLIST_ERR_SUCCESS;
 }
 
 static void write_array(bytearray_t * bplist, node_t node, hashtable_t* ref_table, uint8_t ref_size)
@@ -1688,7 +1699,16 @@ plist_err_t plist_to_bin(plist_t plist, char **plist_bin, uint32_t * length)
             }
             else
             {
-                write_unicode(bplist_buff, data->strval, data->length);
+                plist_err_t werr = write_unicode(bplist_buff, data->strval, data->length);
+                if (werr != PLIST_ERR_SUCCESS) {
+                    free(offsets);
+                    byte_array_free(bplist_buff);
+                    ptr_array_free(objects);
+                    hash_table_destroy(ref_table);
+                    *plist_bin = NULL;
+                    *length = 0;
+                    return werr;
+                }
             }
             break;
         case PLIST_DATA:

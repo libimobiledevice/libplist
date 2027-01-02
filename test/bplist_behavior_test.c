@@ -429,6 +429,56 @@ static int test_dict_key_with_nul_lookup(void)
     return ok;
 }
 
+/*
+ * A string or key that is not valid UTF-8 must not be silently truncated
+ * when written as a binary plist: two distinct keys that differ only
+ * after the invalid byte would collapse to the same key in the output.
+ * Valid non-ASCII UTF-8 must still round-trip.
+ */
+static int test_invalid_utf8_string_write_rejected(void)
+{
+    plist_t dict = plist_new_dict();
+    char *bin = NULL;
+    uint32_t len = 0;
+    int ok = 1;
+
+    plist_dict_set_item(dict, "admin\xff" "X", plist_new_string("first"));
+    plist_dict_set_item(dict, "admin\xff" "Y", plist_new_string("second"));
+    if (plist_to_bin(dict, &bin, &len) == PLIST_ERR_SUCCESS) {
+        fprintf(stderr, "invalid utf8: plist_to_bin unexpectedly succeeded\n");
+        ok = 0;
+    }
+    plist_mem_free(bin);
+    plist_free(dict);
+
+    dict = plist_new_dict();
+    plist_dict_set_item(dict, "key", plist_new_string("caf\xc3\xa9 \xe2\x82\xac"));
+    bin = NULL;
+    len = 0;
+    if (plist_to_bin(dict, &bin, &len) != PLIST_ERR_SUCCESS || !bin) {
+        fprintf(stderr, "invalid utf8: valid UTF-8 write failed\n");
+        ok = 0;
+    } else {
+        plist_t parsed = NULL;
+        if (plist_from_bin(bin, len, &parsed) != PLIST_ERR_SUCCESS || !parsed) {
+            fprintf(stderr, "invalid utf8: valid UTF-8 round-trip parse failed\n");
+            ok = 0;
+        } else {
+            char *val = NULL;
+            plist_get_string_val(plist_dict_get_item(parsed, "key"), &val);
+            if (!val || strcmp(val, "caf\xc3\xa9 \xe2\x82\xac") != 0) {
+                fprintf(stderr, "invalid utf8: valid UTF-8 value changed\n");
+                ok = 0;
+            }
+            plist_mem_free(val);
+            plist_free(parsed);
+        }
+    }
+    plist_mem_free(bin);
+    plist_free(dict);
+    return ok;
+}
+
 int main(void)
 {
     int ok = 1;
@@ -440,6 +490,7 @@ int main(void)
     ok &= test_equal_data_nodes_written();
     ok &= test_equal_strings_with_nul_written();
     ok &= test_dict_key_with_nul_lookup();
+    ok &= test_invalid_utf8_string_write_rejected();
 
     return ok ? 0 : 1;
 }
