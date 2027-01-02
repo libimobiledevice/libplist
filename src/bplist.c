@@ -637,17 +637,19 @@ static plist_t parse_dict_node(struct bplist_data *bplist, const char** bnode, u
             return NULL;
         }
 
-        if (node_attach((node_t)node, (node_t)key) != NODE_ERR_SUCCESS) {
+        if (plist_dict_get_item(node, plist_get_data(key)->strval)) {
+            plist_free(key);
+            plist_free(val);
+            continue;
+        }
+
+        if (plist_dict_set_item(node, plist_get_data(key)->strval, val) != PLIST_ERR_SUCCESS) {
             plist_free(key);
             plist_free(val);
             plist_free(node);
             return NULL;
         }
-        if (node_attach((node_t)node, (node_t)val) != NODE_ERR_SUCCESS) {
-            plist_free(val);
-            plist_free(node);
-            return NULL;
-        }
+        plist_free(key);
     }
 
     return node;

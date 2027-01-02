@@ -479,6 +479,51 @@ static int test_invalid_utf8_string_write_rejected(void)
     return ok;
 }
 
+static int test_dict_duplicate_key_keeps_first(void)
+{
+    /* { "A": 1, "A": 2 }, both keys referencing one string object */
+    const uint8_t shared[] = { 0xD2, 0x01, 0x01, 0x02, 0x03, 0x51, 'A', 0x10, 0x01, 0x10, 0x02 };
+    const uint8_t shared_offs[] = { 0, 5, 7, 9 };
+    /* the same with a separate string object for each key */
+    const uint8_t separate[] = { 0xD2, 0x01, 0x02, 0x03, 0x04, 0x51, 'A', 0x51, 'A', 0x10, 0x01, 0x10, 0x02 };
+    const uint8_t separate_offs[] = { 0, 5, 7, 9, 11 };
+    /* the second value is an 8 byte integer with only one byte */
+    const uint8_t invalid[] = { 0xD2, 0x01, 0x01, 0x02, 0x03, 0x51, 'A', 0x10, 0x01, 0x13, 0x02 };
+    const struct {
+        const uint8_t *objs;
+        size_t objs_len;
+        const uint8_t *offs;
+        size_t num_objects;
+        const char *name;
+    } cases[] = {
+        { shared, sizeof(shared), shared_offs, 4, "duplicate key, shared string" },
+        { separate, sizeof(separate), separate_offs, 5, "duplicate key, separate strings" },
+    };
+    size_t i;
+    int ok = 1;
+
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        uint8_t buf[MAX_BPLIST_SIZE];
+        uint32_t len = build_bplist(buf, cases[i].objs, cases[i].objs_len, cases[i].offs, cases[i].num_objects, 1, 0);
+        plist_t root = NULL;
+        if (plist_from_bin((const char*)buf, len, &root) != PLIST_ERR_SUCCESS || !root) {
+            fprintf(stderr, "%s: plist_from_bin failed\n", cases[i].name);
+            ok = 0;
+            continue;
+        }
+        if (plist_get_node_type(root) != PLIST_DICT || plist_dict_get_size(root) != 1) {
+            fprintf(stderr, "%s: expected dict with 1 entry\n", cases[i].name);
+            ok = 0;
+        } else {
+            ok &= check_int_item(plist_dict_get_item(root, "A"), 1, cases[i].name);
+        }
+        plist_free(root);
+    }
+
+    ok &= expect_rejected(invalid, sizeof(invalid), shared_offs, 4, 0, "duplicate key, invalid ignored value");
+    return ok;
+}
+
 int main(void)
 {
     int ok = 1;
@@ -491,6 +536,8 @@ int main(void)
     ok &= test_equal_strings_with_nul_written();
     ok &= test_dict_key_with_nul_lookup();
     ok &= test_invalid_utf8_string_write_rejected();
+
+    ok &= test_dict_duplicate_key_keeps_first();
 
     return ok ? 0 : 1;
 }
