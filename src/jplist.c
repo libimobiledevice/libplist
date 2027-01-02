@@ -544,6 +544,9 @@ static uint64_t parse_decimal(const char* str, const char* str_end, char** endp,
     *overflow = 0;
     *endp = (char*)str;
 
+    if (str >= str_end) {
+        return 0;
+    }
     if (str[0] == '-') {
         *is_neg = 1;
         (*endp)++;
@@ -568,6 +571,105 @@ static uint64_t parse_decimal(const char* str, const char* str_end, char** endp,
     while (*endp < str_end && isdigit(**endp)) (*endp)++;
 
     return x;
+}
+
+/* Converts the number token [str, str_end) to a double, correctly rounded and
+ * independent of the current locale. Returns 0 on success. */
+static int parse_real_token(const char* str, const char* str_end, double* out)
+{
+    static const double pow10[] = {
+        1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
+        1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
+    };
+    const char* p = str;
+    uint64_t mant = 0;
+    int exp10 = 0;
+    int exact = 1;
+    int is_neg = 0;
+
+    if (p < str_end && (*p == '-' || *p == '+')) {
+        is_neg = (*p == '-');
+        p++;
+    }
+    for (; p < str_end && isdigit((unsigned char)*p); p++) {
+        if (exact && mant > (UINT64_MAX - 9) / 10) {
+            exact = 0;
+        }
+        if (exact) {
+            mant = mant * 10 + (uint64_t)(*p - '0');
+        }
+    }
+    if (p < str_end && *p == '.') {
+        p++;
+        for (; p < str_end && isdigit((unsigned char)*p); p++) {
+            if (exact && mant > (UINT64_MAX - 9) / 10) {
+                exact = 0;
+            }
+            if (exact) {
+                mant = mant * 10 + (uint64_t)(*p - '0');
+                exp10--;
+            }
+        }
+    }
+    if (p < str_end && (*p == 'e' || *p == 'E')) {
+        const char* exp_digits = p + 1;
+        if (exp_digits < str_end && (*exp_digits == '-' || *exp_digits == '+')) {
+            exp_digits++;
+        }
+        if (exp_digits >= str_end || !isdigit((unsigned char)*exp_digits)) {
+            return -1;
+        }
+        int exp_neg = 0;
+        int exp_overflow = 0;
+        char* exp_end = (char*)p;
+        uint64_t exp_mag = parse_decimal(p + 1, str_end, &exp_end, &exp_neg, &exp_overflow);
+        if (exp_overflow || exp_mag > 100000) {
+            exp10 = exp_neg ? -100000 : 100000;
+        } else {
+            exp10 += exp_neg ? -(int)exp_mag : (int)exp_mag;
+            if (exp10 > 100000) exp10 = 100000;
+            if (exp10 < -100000) exp10 = -100000;
+        }
+        p = exp_end;
+    }
+    if (p != str_end) {
+        return -1;
+    }
+
+    if (exact && mant <= (UINT64_C(1) << 53) && exp10 >= -22 && exp10 <= 22) {
+        /* Both the mantissa and the power of ten are exactly representable, so
+         * one multiplication or division gives the correctly rounded result
+         * without allocating. The volatile forces the intermediate to double
+         * precision even where the x87 unit would keep it extended. */
+        volatile double res = (double)mant;
+        if (exp10 > 0) {
+            res = res * pow10[exp10];
+        } else if (exp10 < 0) {
+            res = res / pow10[-exp10];
+        }
+        *out = is_neg ? -(double)res : (double)res;
+        return 0;
+    }
+
+    /* More significant digits or a larger exponent than the fast path can
+     * handle: let strtod do the correctly rounded conversion. The token is not
+     * NUL-terminated, so it has to be copied. */
+    size_t tok_len = (size_t)(str_end - str);
+    char* tok = (char*)malloc(tok_len + 1);
+    if (!tok) {
+        return -1;
+    }
+    memcpy(tok, str, tok_len);
+    tok[tok_len] = '\0';
+    char* fend = NULL;
+    double dval = plist_strtod(tok, &fend);
+    int bad = (fend != tok + tok_len);
+    free(tok);
+    if (bad) {
+        return -1;
+    }
+    *out = dval;
+    return 0;
 }
 
 static plist_t parse_primitive(const char* js, jsmntok_info_t* ti, int* index)
@@ -613,69 +715,14 @@ static plist_t parse_primitive(const char* js, jsmntok_info_t* ti, int* index)
             }
         } else if ((*endp == '.' && endp+1 < str_end && isdigit(*(endp+1))) || ((*endp == 'e' || *endp == 'E') && endp+1 < str_end && (isdigit(*(endp+1)) || (((*(endp+1) == '-') || (*(endp+1) == '+')) && endp+2 < str_end && isdigit(*(endp+2)))))) {
             /* floating point */
-            if (overflow) {
-                /* integer part exceeds uint64: let strtod handle the full token;
-                   copy it since the input is not NUL-terminated */
-                size_t tok_len = str_end - str_val;
-                char* tok = (char*)malloc(tok_len + 1);
-                if (!tok) {
-                    PLIST_JSON_ERR("%s: out of memory\n", __func__);
+            {
+                double dval = 0.0;
+                if (parse_real_token(str_val, str_end, &dval) != 0) {
+                    PLIST_JSON_ERR("%s: invalid character at offset %d when parsing floating point value\n", __func__, (int)(endp - js));
+                } else if (isinf(dval) || isnan(dval)) {
+                    PLIST_JSON_ERR("%s: unrepresentable floating point value at offset %d when parsing numerical value\n", __func__, (int)(str_val - js));
                 } else {
-                    memcpy(tok, str_val, tok_len);
-                    tok[tok_len] = '\0';
-                    char* fend = NULL;
-                    double dval = plist_strtod(tok, &fend);
-                    if (fend == tok + tok_len && !isinf(dval) && !isnan(dval)) {
-                        val = plist_new_real(dval);
-                    } else {
-                        PLIST_JSON_ERR("%s: unrepresentable floating point value at offset %d when parsing numerical value\n", __func__, (int)(str_val - js));
-                    }
-                    free(tok);
-                }
-            } else {
-                double dval = is_neg ? -(double)intpart : (double)intpart;
-                char* fendp = endp;
-                int err = 0;
-                do {
-                    if (*endp == '.') {
-                        fendp++;
-                        double frac = 0;
-                        double p = 0.1;
-                        while (fendp < str_end && isdigit(*fendp)) {
-                            frac = frac + (*fendp - '0') * p;
-                            p *= 0.1;
-                            fendp++;
-                        }
-                        if (is_neg) {
-                            dval -= frac;
-                        } else {
-                            dval += frac;
-                        }
-                    }
-                    if (fendp >= str_end) {
-                        break;
-                    }
-                    if (fendp+1 < str_end && (*fendp == 'e' || *fendp == 'E') && (isdigit(*(fendp+1)) || (((*(fendp+1) == '-') || (*(fendp+1) == '+')) && fendp+2 < str_end && isdigit(*(fendp+2))))) {
-                        int exp_neg = 0;
-                        int exp_overflow = 0;
-                        uint64_t exp_mag = parse_decimal(fendp+1, str_end, &fendp, &exp_neg, &exp_overflow);
-                        double exp = exp_overflow ? 100000.0 : (double)exp_mag;
-                        if (exp_neg) exp = -exp;
-                        dval = dval * pow(10, exp);
-                    } else {
-                        PLIST_JSON_ERR("%s: invalid character at offset %d when parsing floating point value\n", __func__, (int)(fendp - js));
-                        err++;
-                    }
-                } while (0);
-                if (!err) {
-                    /* force rounding to double; with x87 (32-bit) dval may still hold an extended precision value that is not inf yet */
-                    volatile double rval = dval;
-                    dval = rval;
-                    if (isinf(dval) || isnan(dval)) {
-                       PLIST_JSON_ERR("%s: unrepresentable floating point value at offset %d when parsing numerical value\n", __func__, (int)(str_val - js));
-                    } else {
-                        val = plist_new_real(dval);
-                    }
+                    val = plist_new_real(dval);
                 }
             }
         } else {
